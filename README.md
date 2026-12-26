@@ -224,3 +224,7 @@ broken.
   fake-intelligent.
 - **Simulations are models.** Assumptions and valid ranges are printed in the Theory tab of
   every experiment.
+
+## Licence (लाइसेंस)
+
+All rights reserved by Paras Pranav (PP Developers). See [LICENSE](LICENSE). Third-party packages keep their own licences.

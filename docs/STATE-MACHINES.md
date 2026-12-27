@@ -168,6 +168,7 @@ No runtime change was made here; the primitive and its verifier are in place so 
 | `makeStandardSpec`, `makeTitrationSpec`, `makeMeasureSpec` | whether a control is usable (`disabled`, `when`, `locked`, `used`) is written **twice**: in the spec and again in the store's own guard | `disabled: !machine.can('EVENT')` — one source of truth |
 | `shared/measure/createMeasure.js`, `createSpherometer.js`, `lamina.js` | reading-protocol flags | same |
 | `XI-CHE-C01` `ph.js`, `XI-CHE-C02` `acids.js` | electrode `dipped` / `sensing` flags | same |
+| `shared/beam/createBeamBalance.js` — the beam-raising lever (`arrested` / `half` / `free`) | a three-position switch the student sets; every transition is legal and the effects (zero the beam on arrest, give it the release jolt on release) live in `setArrest`; the load changes it gates are checked against it and a bad one is *taught* (a jolt on the knife edges), not refused | **Leave:** an input, not a lifecycle. A machine would have no illegal transition to guard |
 | `XI-CHE-F02` `lassaigne.js` | `sodiumState(fz)` computes a five-valued stage from `plunged`, `na`, `T` | **Leave:** it is *derived* from continuous physics, which is the right way to hold it |
 
 ---

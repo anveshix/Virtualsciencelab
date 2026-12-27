@@ -31,6 +31,7 @@
     "webgl-labs/src/experiments/XI/Chemistry/XI-CHE-D02/engine/cocl.js::tube.bath",
     "webgl-labs/src/experiments/XI/Chemistry/XI-CHE-F02/engine/lassaigne.js::k",
     "webgl-labs/src/shared/balance/BalanceScene.jsx::shape",
+    "webgl-labs/src/shared/beam/createBeamBalance.js::s.arrest",
     "webgl-labs/src/shared/measure/MeasureScenes.jsx::kind"
   ]
 }

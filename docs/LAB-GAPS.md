@@ -1,7 +1,7 @@
 # Lab gap analysis and build plan
 
 100 CBSE experiments exist in the 2D root app (every one runs, every one completes end to end: `audit:journey` 100/100, `audit:liveness` 100 labs / 0 dead).
-`webgl-labs/` holds the physics-driven 3D benches. **22 of 100 are built there; 78 are not.**
+`webgl-labs/` holds the physics-driven 3D benches. **23 of 100 are built there; 77 are not.**
 
 ## The bar ("10/10"), checked per lab
 
@@ -15,15 +15,15 @@
 | 6 | Every control visibly does something; no placeholders | generic probe sweeps every `[data-control]` |
 | 7 | Passes `npm test` (lint + every verify) and `node tools/probe-lab.mjs <code>` | CI-equivalent |
 
-## Built (22) — all pass gates 1–7
+## Built (23) — all pass gates 1–7
 
-XI Chemistry (16): B01–B03, C01–C04, D01–D02, E01–E05, F01–F02 · XI Physics (5): A01–A05 · XII Chemistry (1): A01.
+XI Chemistry (16): B01–B03, C01–C04, D01–D02, E01–E05, F01–F02 · XI Physics (5): A01–A05 · XII Chemistry (1): A01 · XII Physics (1): B01 (concave mirror; the optics kit: exact meridional ray tracing, spherical aberration, depth of focus, parallax, index errors).
 
-## Unbuilt (78), grouped by the kit that unlocks them (highest leverage first)
+## Unbuilt (77), grouped by the kit that unlocks them (highest leverage first)
 
 | Kit (build once) | Labs it unlocks | n |
 |---|---|---|
-| **Geometric optics** — thin lens / mirror / prism / slab ray model, optical bench, screen sharpness, parallax needle | XII-PHY-B01 concave mirror · B02 convex mirror · B03 convex lens u–v · B04 concave lens · B05 prism · B06 slab · B07 liquid lens · B08 concave mirror (µ) · ACT-B4 lateral deviation · ACT-B5 single slit · ACT-B6 image on screen · ACT-B7 lens combination | 12 |
+| **Geometric optics** — thin lens / mirror / prism / slab ray model, optical bench, screen sharpness, parallax needle | ~~XII-PHY-B01 concave mirror~~ (built) · B02 convex mirror · B03 convex lens u–v · B04 concave lens · B05 prism · B06 slab · B07 liquid lens · B08 concave mirror (µ) · ACT-B4 lateral deviation · ACT-B5 single slit · ACT-B6 image on screen · ACT-B7 lens combination | 11 |
 | **DC circuits** — MNA solver (R, battery with r, meters with Rg/Rv, diode, LDR, galvanometer, AC source) | XII-PHY-A01 resistivity · A02 metre bridge · A03 combination laws · A04 half-deflection · A05 galvanometer conversion · A06 AC mains · ACT-A1 inductor · A2 multimeter · A3 household circuit · A4 circuit assembly · A5 potential drop · A6 fault-finding · ACT-B1 components · B2 diode test · B3 LDR · B09 p-n diode | 16 |
 | **Preparations & crystallisation** (extends the existing chem/filtration kit) | XII-CHE-F01 Mohr's salt · F02 K ferric oxalate · G01 acetanilide · G02 dibenzalacetone · G03 p-nitroacetanilide · G04 aniline yellow | 6 |
 | **Titration** (exists; autocatalysis, KMnO₄ self-indicator) | XII-CHE-J01 · J02 | 2 |

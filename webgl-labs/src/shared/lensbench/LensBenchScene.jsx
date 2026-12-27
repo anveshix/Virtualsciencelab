@@ -26,12 +26,12 @@ function PinPost({ mark, d, y, tone = '#f1f5f9' }) {
   );
 }
 
-/** A double-convex lens of glass in its ring, on its upright, with a card mask against the face towards the light if `stop` is less than the whole lens. */
+/** A double-convex or double-concave lens of glass in its ring, on its upright, with a card mask against the face towards the light if `stop` is less than the whole lens. */
 export function LensGlass({ item, mark, dl, y, stop }) {
   const geo = useMemo(() => {
-    const pts = []; const N = 20; const { R1, R2, ap, t } = item;
-    for (let i = 0; i <= N; i += 1) { const r = (ap * i) / N; pts.push(new THREE.Vector2(c(r), c(-t / 2 + sagOf(R1, r)))); }                  // the front face, axis to rim
-    for (let i = N; i >= 0; i -= 1) { const r = (ap * i) / N; pts.push(new THREE.Vector2(c(r), c(t / 2 - sagOf(Math.abs(R2), r)))); }       // the back face, rim to axis
+    const pts = []; const N = 20; const { R1, R2, ap, t } = item; const sg = Math.sign(R1);                                                       // + convex, − concave
+    for (let i = 0; i <= N; i += 1) { const r = (ap * i) / N; pts.push(new THREE.Vector2(c(r), c(-t / 2 + sg * sagOf(Math.abs(R1), r)))); }        // the front face, axis to rim
+    for (let i = N; i >= 0; i -= 1) { const r = (ap * i) / N; pts.push(new THREE.Vector2(c(r), c(t / 2 - sg * sagOf(Math.abs(R2), r)))); }       // the back face, rim to axis
     const g = new THREE.LatheGeometry(pts, 64); g.rotateZ(-Math.PI / 2); return g;
   }, [item]);
   const masked = stop < item.ap - 1e-9;

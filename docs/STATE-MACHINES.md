@@ -171,6 +171,8 @@ No runtime change was made here; the primitive and its verifier are in place so 
 | `shared/beam/createBeamBalance.js` — the beam-raising lever (`arrested` / `half` / `free`) | a three-position switch the student sets; every transition is legal and the effects (zero the beam on arrest, give it the release jolt on release) live in `setArrest`; the load changes it gates are checked against it and a bad one is *taught* (a jolt on the knife edges), not refused | **Leave:** an input, not a lifecycle. A machine would have no illegal transition to guard |
 | `XI-CHE-F02` `lassaigne.js` | `sodiumState(fz)` computes a five-valued stage from `plunged`, `na`, `T` | **Leave:** it is *derived* from continuous physics, which is the right way to hold it |
 
+The first bench built on the primitive from the start is `XII-CHE-F01` (`engine/useMohr.js`): `createMohr()` owns a `mohr` machine — `weighing →PLACE→ onBath ⇄ standing →FILTER→ cake`, `PLACE` guarded on both salts being in the boat, `FILTER` on crystals being in the dish, `RESET` from anywhere — and the store's `stage` is only ever *copied from* `machine.state` (the lab verifier asserts they are equal after every step). That is why `stage` is compared to literals in three files; the audit's baseline accepts them as reads of the machine. The other three accepted enumerations are not lifecycles: `kind` and `mode` are the wash and drying choices passed to a pure function, and `look` / `rodAtLift` classify a continuous supersaturation (derived, like `sodiumState`).
+
 ---
 
 ## Decision record

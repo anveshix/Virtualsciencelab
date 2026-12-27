@@ -11,11 +11,11 @@ import { Studio } from '../three/Studio.jsx';
 import { MIRRORS, APERTURES, AP_FULL, ART, WINDOW_ART, CARD, NEEDLE, OBJ_H, sag, contrast } from './optics.js';
 
 export const U = 0.055;
-const X0 = 30; const AXIS_H = 17; const RAIL_H = 3; const RAIL_D = 4.2;          // cm: bench reading at x = 0 in the scene, height of the optical axis, rail size
-const wx = (cm) => (cm - X0) * U; const wy = (cm) => (AXIS_H + cm) * U;
-const c = (cm) => cm * U;
+export const X0 = 30; export const AXIS_H = 17; export const RAIL_H = 3; export const RAIL_D = 4.2;          // cm: bench reading at x = 0 in the scene, height of the optical axis, rail size
+export const wx = (cm) => (cm - X0) * U; export const wy = (cm) => (AXIS_H + cm) * U;
+export const c = (cm) => cm * U;
 
-function useCanvasTexture(w, h, draw, deps = []) {
+export function useCanvasTexture(w, h, draw, deps = []) {
   const [canvas, tex] = useMemo(() => {
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
@@ -86,9 +86,9 @@ export function paintCard(g, vw, object) {
   g.restore();
 }
 
-const Steel = (props) => <meshStandardMaterial color="#b8c1cf" metalness={0.9} roughness={0.3} {...props} />;
+export const Steel = (props) => <meshStandardMaterial color="#b8c1cf" metalness={0.9} roughness={0.3} {...props} />;
 
-function Rail() {
+export function Rail() {
   const scale = useCanvasTexture(4096, 64, paintScale, []);
   return (
     <group>
@@ -99,7 +99,7 @@ function Rail() {
 }
 
 /** A carriage on the rail with its index pointer at the mark, and the rod up to the clamp. `top` is the height (cm above the table) of the top of the rod. */
-function Upright({ mark, top, z = 0 }) {
+export function Upright({ mark, top, z = 0 }) {
   const rodLo = RAIL_H + 1.4;
   return (
     <group position={[wx(mark), 0, 0]}>
@@ -207,7 +207,7 @@ function NeedleUnit({ useStore }) {
 }
 
 const PATH = { in: { c: '#fcd34d', w: 1.6, o: 0.85 }, out: { c: '#fb923c', w: 2.1, o: 0.95 }, virtual: { c: '#94a3b8', w: 1.2, o: 0.7 } };
-function Rays({ useStore }) {
+export function Rays({ useStore }) {
   const rays = useStore((s) => s.rays);
   if (!rays) return null;
   return (

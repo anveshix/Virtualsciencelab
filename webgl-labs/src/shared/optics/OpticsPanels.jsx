@@ -16,7 +16,7 @@ const LPX = 50;                                   // pixels per cm in a lens: a 
 const LW = 220;
 
 /** One lens over the bench scale: the scale slides under a fixed index line, as the upright is moved along the bench. */
-function Lens({ label, mark, probe, badge }) {
+export function Lens({ label, mark, probe, badge }) {
   const lo = Math.floor((mark - LW / 2 / LPX) * 10); const hi = Math.ceil((mark + LW / 2 / LPX) * 10);
   const ticks = [];
   for (let k = lo; k <= hi; k += 1) {
@@ -114,7 +114,7 @@ export function makePinPanel(useStore) {
     const view = (i, head) => {
       const shift = pin.shifts[i]; const seen = pin.seen[i];
       const cx = PW / 2; const cy = 78;
-      const px = cx + shift * PPX; const py = cy - vw.off * PPX;
+      const px = cx + shift * PPX; const py = cy + vw.off * PPX;
       const w = Math.min(7, Math.max(2.4, 0.07 * m * PPX));
       const said = !pin.real ? 'no real image' : !seen ? 'the image is lost from here' : Math.abs(shift * PPX) < 0.9 ? 'the pin seems to be on the image' : shift < 0 ? 'the pin seems to the left of the image' : 'the pin seems to the right of the image';
       return (
@@ -150,8 +150,8 @@ export function makeOpticsResults(useStore) {
   return function OpticsResults() {
     const a = useStore((s) => s.analysis); const revealed = useStore((s) => s.revealed);
     if (!a.summary.length) return null;
-    const n = a.notes;
-    const flags = [
+    const n = a.notes ?? {};
+    const flags = a.flags ?? [
       n.noIndex ? `${n.noIndex} without an index correction` : null, n.noImage ? `${n.noImage} with no real image (not counted)` : null,
       n.blurred ? `${n.blurred} with a soft or blurred image` : null, n.heights ? `${n.heights} with the mirror off the lamp’s height` : null,
       n.near ? `${n.near} with the lamp too near the focus` : null, n.far ? `${n.far} with the lamp very far, where the image is small and faint` : null,

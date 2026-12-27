@@ -15,6 +15,11 @@ const dead=[]; const responsive=[];
 for (const id of ids) {
   cur=id;
   await page.goto(`http://localhost:8080/index.html#/exp/${id}`,{waitUntil:'domcontentloaded'});
+  /* Wait for the lab machine to say THIS lab is built (or has failed), instead of sleeping and hoping: a fixed pause
+     sampled a half-loaded canvas whenever the machine was busy and reported live labs as "still". */
+  const settled = await page.waitForSelector(`html[data-lab-id="${id}"][data-lab="ready"], html[data-lab-id="${id}"][data-lab="failed"]`,{timeout:20000})
+    .then(()=>page.evaluate(()=>document.documentElement.dataset.lab)).catch(()=> 'timeout');
+  if (settled !== 'ready') { errs.push(`${id}: lab ended up "${settled}", not ready`); dead.push(id); continue; }
   await page.waitForTimeout(260);
   // press the primary action, then sample the canvas twice to see if the
   // picture is actually moving

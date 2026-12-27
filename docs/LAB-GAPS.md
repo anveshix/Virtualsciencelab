@@ -1,7 +1,7 @@
 # Lab gap analysis and build plan
 
 100 CBSE experiments exist in the 2D root app (every one runs, every one completes end to end: `audit:journey` 100/100, `audit:liveness` 100 labs / 0 dead).
-`webgl-labs/` holds the physics-driven 3D benches. **26 of 100 are built there; 74 are not.**
+`webgl-labs/` holds the physics-driven 3D benches. **27 of 100 are built there; 73 are not.**
 
 ## The bar ("10/10"), checked per lab
 
@@ -17,13 +17,13 @@
 
 ## Built (23) — all pass gates 1–7
 
-XI Chemistry (16): B01–B03, C01–C04, D01–D02, E01–E05, F01–F02 · XI Physics (5): A01–A05 · XII Chemistry (1): A01 · XII Physics (4): B01 (concave mirror; the optics kit: exact meridional ray tracing, spherical aberration, depth of focus, parallax, index errors), B02 (convex mirror by the auxiliary-lens method; `shared/lensbench/`: a sequential tracer through real spheres), B03 (convex lens u–v; `createOpticalBench` now takes an optical element, so one store, one set of panels and one notebook serve the mirror and the lens: the u–v curve with its 45° line, the 1/u–1/v graph, the stop's trade of aberration against brightness), B04 (concave lens by the virtual-object method: `createConcaveLensBench` on the same tracer, two real lenses in line, I₁ noted with the convex lens alone, the concave lens put between it and I₁ so that the light arriving is converging; u and v from the student's own marks with the one needle correction, f = uv/(u − v) negative, power in dioptre; the final image exists only while u < |f|, and the narrowed beam hides the pin).
+XI Chemistry (16): B01–B03, C01–C04, D01–D02, E01–E05, F01–F02 · XI Physics (5): A01–A05 · XII Chemistry (1): A01 · XII Physics (5): B01 (concave mirror; the optics kit: exact meridional ray tracing, spherical aberration, depth of focus, parallax, index errors), B02 (convex mirror by the auxiliary-lens method; `shared/lensbench/`: a sequential tracer through real spheres), B03 (convex lens u–v; `createOpticalBench` now takes an optical element, so one store, one set of panels and one notebook serve the mirror and the lens: the u–v curve with its 45° line, the 1/u–1/v graph, the stop's trade of aberration against brightness), B04 (concave lens by the virtual-object method: `createConcaveLensBench` on the same tracer, two real lenses in line, I₁ noted with the convex lens alone, the concave lens put between it and I₁ so that the light arriving is converging; u and v from the student's own marks with the one needle correction, f = uv/(u − v) negative, power in dioptre; the final image exists only while u < |f|, and the narrowed beam hides the pin), B08 (refractive index of a liquid with a concave mirror: `shared/needlestand/`, a horizontal needle over a mirror lying face up, the light traced through the free surface of the liquid, off the sphere and back up; R and R′ are differences of the stand's scale at the student's own coincidences, the pole reading cancels the scale's zero error, and a film that does not cover the mirror, a deep layer, a stand off the middle and a volatile liquid each move μ and are flagged in the notebook).
 
-## Unbuilt (74), grouped by the kit that unlocks them (highest leverage first)
+## Unbuilt (73), grouped by the kit that unlocks them (highest leverage first)
 
 | Kit (build once) | Labs it unlocks | n |
 |---|---|---|
-| **Geometric optics** — thin lens / mirror / prism / slab ray model, optical bench, screen sharpness, parallax needle | ~~XII-PHY-B01 concave mirror~~ (built) · ~~B02 convex mirror~~ (built, on `shared/lensbench/`: a generic sequential ray tracer through real spheres and flats) · ~~B03 convex lens u–v~~ (built: the same bench store with `LENS_ELEMENT`) · ~~B04 concave lens~~ (built: `createConcaveLensBench`, two lenses and the virtual object) · B05 prism · B06 slab · B07 liquid lens · B08 concave mirror (µ) · ACT-B4 lateral deviation · ACT-B5 single slit · ACT-B6 image on screen · ACT-B7 lens combination | 8 |
+| **Geometric optics** — thin lens / mirror / prism / slab ray model, optical bench, screen sharpness, parallax needle | ~~XII-PHY-B01 concave mirror~~ (built) · ~~B02 convex mirror~~ (built, on `shared/lensbench/`: a generic sequential ray tracer through real spheres and flats) · ~~B03 convex lens u–v~~ (built: the same bench store with `LENS_ELEMENT`) · ~~B04 concave lens~~ (built: `createConcaveLensBench`, two lenses and the virtual object) · ~~B08 concave mirror (µ)~~ (built: `shared/needlestand/`, the needle over a mirror lying face up, light traced through the liquid surface) · B05 prism · B06 slab · B07 liquid lens · ACT-B4 lateral deviation · ACT-B5 single slit · ACT-B6 image on screen · ACT-B7 lens combination | 7 |
 | **DC circuits** — MNA solver (R, battery with r, meters with Rg/Rv, diode, LDR, galvanometer, AC source) | XII-PHY-A01 resistivity · A02 metre bridge · A03 combination laws · A04 half-deflection · A05 galvanometer conversion · A06 AC mains · ACT-A1 inductor · A2 multimeter · A3 household circuit · A4 circuit assembly · A5 potential drop · A6 fault-finding · ACT-B1 components · B2 diode test · B3 LDR · B09 p-n diode | 16 |
 | **Preparations & crystallisation** (extends the existing chem/filtration kit) | XII-CHE-F01 Mohr's salt · F02 K ferric oxalate · G01 acetanilide · G02 dibenzalacetone · G03 p-nitroacetanilide · G04 aniline yellow | 6 |
 | **Titration** (exists; autocatalysis, KMnO₄ self-indicator) | XII-CHE-J01 · J02 | 2 |
@@ -41,7 +41,7 @@ XI Chemistry (16): B01–B03, C01–C04, D01–D02, E01–E05, F01–F02 · XI P
 
 ## Build order
 
-1. Optics kit via **XII-PHY-B01**, then B02–B04, B08 as variants of the same bench (each ≈ a third of the first).
+1. Optics kit via **XII-PHY-B01**, then B02–B04, B08 as variants of the same bench (each ≈ a third of the first) — done; B07 reuses the needle stand of B08 with a convex lens on a plane mirror.
 2. Circuit kit via **XII-PHY-A01**, then A02–A05, ACT-A*, B09.
 3. Pendulum kit via **XI-PHY-A07** → A08, ACT-A7, B02.
 4. The rest by kit, finishing the chemistry labs that only need existing kits (J01/J02, H01/I01/K01, F01/F02) early because they cost the least.
@@ -50,4 +50,4 @@ One lab per commit; `npm test` green and `probe-lab.mjs <code>` green before eac
 
 ## 2D labs to review (animate but barely respond)
 
-XI-PHY-A06, A09, ACT-A4, ACT-B3, XII-PHY-ACT-B7, B07, B08 — they pass `audit:liveness` as "still-but-responsive"; each is superseded by its 3D bench once built.
+XI-PHY-A06, A09, ACT-A4, ACT-B3, XII-PHY-ACT-B7, B07 — they pass `audit:liveness` as "still-but-responsive"; each is superseded by its 3D bench once built.

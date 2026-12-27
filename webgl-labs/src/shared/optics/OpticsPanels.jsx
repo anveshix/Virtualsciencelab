@@ -107,7 +107,7 @@ export function makeScreenPanel(useStore, { from = 'mirror' } = {}) {
 const PPX = 140; const PW = 250; const PH = 190;   // pixels per cm in the pin view
 
 /** The pin and the real image in the air, from two head positions: the pin that is at the image does not move against it. */
-export function makePinPanel(useStore) {
+export function makePinPanel(useStore, { title = 'The pin against the image in the air', thing = 'pin', hint = 'If the pin seems to move against the image when you change sides, it is not at the image: move it to where it stays put.' } = {}) {
   return function PinPanel() {
     const pin = useStore((s) => s.pin); const vw = useStore((s) => s.vw);
     const m = Math.abs(vw.scale);
@@ -116,7 +116,7 @@ export function makePinPanel(useStore) {
       const cx = PW / 2; const cy = 78;
       const px = cx + shift * PPX; const py = cy + vw.off * PPX;
       const w = Math.min(7, Math.max(2.4, 0.07 * m * PPX));
-      const said = !pin.real ? 'no real image' : !seen ? 'the image is lost from here' : Math.abs(shift * PPX) < 0.9 ? 'the pin seems to be on the image' : shift < 0 ? 'the pin seems to the left of the image' : 'the pin seems to the right of the image';
+      const said = !pin.real ? 'no real image' : !seen ? 'the image is lost from here' : Math.abs(shift * PPX) < 0.9 ? `the ${thing} seems to be on the image` : shift < 0 ? `the ${thing} seems to the left of the image` : `the ${thing} seems to the right of the image`;
       return (
         <div key={i} className="flex-1">
           <div className="mb-0.5 text-center text-[10px] text-slate-400">{head}</div>
@@ -136,9 +136,9 @@ export function makePinPanel(useStore) {
     const tip = (i) => (pin.real && pin.seen[i] ? Math.round(pin.shifts[i] * PPX) : null);
     return (
       <div className={`${GLASS} mb-3 p-3`}>
-        <div className={TITLE}><span>The pin against the image in the air</span><span className="normal-case tracking-normal text-slate-500">head {(pin.e ?? HEAD).toFixed(1)} cm either way</span></div>
+        <div className={TITLE}><span>{title}</span><span className="normal-case tracking-normal text-slate-500">head {(pin.e ?? HEAD).toFixed(1)} cm either way</span></div>
         <div className="flex gap-2" data-probe="pin" data-tip-left={tip(0) ?? ''} data-tip-right={tip(1) ?? ''}>{view(0, 'head to the left')}{view(1, 'head to the right')}</div>
-        <div className="mt-1 text-[11px] text-slate-500">If the pin seems to move against the image when you change sides, it is not at the image: move it to where it stays put.</div>
+        <div className="mt-1 text-[11px] text-slate-500">{hint}</div>
       </div>
     );
   };

@@ -39,15 +39,15 @@ export function Lens({ label, mark, probe, badge }) {
   );
 }
 
-export function makeScalePanel(useStore) {
+export function makeScalePanel(useStore, { key = 'mirror', label = 'Mirror upright', probe = 'mir' } = {}) {
   return function ScalePanel() {
-    const o = useStore((s) => s.objectX); const m = useStore((s) => s.mirrorX); const c = useStore((s) => s.screenX);
+    const o = useStore((s) => s.objectX); const m = useStore((s) => s[`${key}X`]); const c = useStore((s) => s.screenX);
     const needle = useStore((s) => s.needle); const win = useStore((s) => s.object === 'window'); const pin = useStore((s) => s.screenKind === 'pin');
     return (
       <div className={`${GLASS} mb-3 p-3`}>
         <div className={TITLE}><span>The bench scale under each index mark</span><span className="normal-case tracking-normal text-slate-500">1 mm divisions</span></div>
         {win ? <div className="mb-1.5 rounded-lg border border-white/5 bg-white/[0.03] px-2 py-1 text-[11px] text-slate-400" data-probe="scale-obj">Object: the distant window — no lamp on the bench</div> : <Lens label="Lamp upright" mark={o} probe="scale-obj" badge={needle === 'u' ? 'needle in place' : null} />}
-        <Lens label="Mirror upright" mark={m} probe="scale-mir" badge={needle ? 'needle in place' : null} />
+        <Lens label={label} mark={m} probe={`scale-${probe}`} badge={needle ? 'needle in place' : null} />
         <Lens label={pin ? 'Pin upright' : 'Screen upright'} mark={c} probe="scale-scr" badge={needle === 'v' ? 'needle in place' : null} />
       </div>
     );
@@ -60,7 +60,7 @@ const CPX = 40;                                   // pixels per cm on the card
 const CW = CARD.w * CPX; const CH = CARD.h * CPX;
 
 /** What falls on the card: the lit figure, blurred by σ, its contrast taken from how a line of that width survives the blur. */
-export function makeScreenPanel(useStore) {
+export function makeScreenPanel(useStore, { from = 'mirror' } = {}) {
   return function ScreenPanel() {
     const vw = useStore((s) => s.vw); const object = useStore((s) => s.object);
     const uid = useId().replace(/:/g, '');
@@ -78,7 +78,7 @@ export function makeScreenPanel(useStore) {
     }) : null;
     return (
       <div className={`${GLASS} mb-3 p-3`}>
-        <div className={TITLE}><span>The white card, seen from the mirror</span><span className={state === 'sharp' ? 'text-emerald-300' : state === 'no image' ? 'text-rose-300' : 'text-amber-300'}>{state}</span></div>
+        <div className={TITLE}><span>The white card, seen from the {from}</span><span className={state === 'sharp' ? 'text-emerald-300' : state === 'no image' ? 'text-rose-300' : 'text-amber-300'}>{state}</span></div>
         <svg viewBox={`0 0 ${CW} ${CH}`} className="w-full rounded-xl border border-white/5" role="img" aria-label="White card with the picture on it" data-probe="screen" data-sigma={sg.toFixed(4)} data-state={state}>
           <defs>
             <clipPath id={`${uid}c`}><rect x={0} y={0} width={CW} height={CH} /></clipPath>
@@ -136,7 +136,7 @@ export function makePinPanel(useStore) {
     const tip = (i) => (pin.real && pin.seen[i] ? Math.round(pin.shifts[i] * PPX) : null);
     return (
       <div className={`${GLASS} mb-3 p-3`}>
-        <div className={TITLE}><span>The pin against the image in the air</span><span className="normal-case tracking-normal text-slate-500">head {HEAD} cm either way</span></div>
+        <div className={TITLE}><span>The pin against the image in the air</span><span className="normal-case tracking-normal text-slate-500">head {(pin.e ?? HEAD).toFixed(1)} cm either way</span></div>
         <div className="flex gap-2" data-probe="pin" data-tip-left={tip(0) ?? ''} data-tip-right={tip(1) ?? ''}>{view(0, 'head to the left')}{view(1, 'head to the right')}</div>
         <div className="mt-1 text-[11px] text-slate-500">If the pin seems to move against the image when you change sides, it is not at the image: move it to where it stays put.</div>
       </div>

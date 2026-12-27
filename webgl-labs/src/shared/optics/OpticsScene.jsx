@@ -40,7 +40,7 @@ function paintScale(g, w, h) {
 }
 
 /** Lines of the figure, drawn as the lamp's gauze: a lit square with dark wires. */
-function paintFigure(g, w, h) {
+export function paintFigure(g, w, h) {
   g.fillStyle = '#fff1c4'; g.fillRect(0, 0, w, h);
   const sx = w / 2; const sy = h / 2;
   g.strokeStyle = '#1b1b1b'; g.lineCap = 'butt';
@@ -48,7 +48,7 @@ function paintFigure(g, w, h) {
 }
 
 /** The window far away: sky, a frame, two bars and a bracket at the upper left to tell which way up it is. */
-function paintWindow(g, w, h) {
+export function paintWindow(g, w, h) {
   const grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, '#9ed2ff'); grad.addColorStop(1, '#e7f4ff');
   g.fillStyle = '#1c2230'; g.fillRect(0, 0, w, h); g.fillStyle = grad; g.fillRect(0.04 * w, 0.06 * h, 0.92 * w, 0.88 * h);
   g.strokeStyle = '#2a2f3a'; g.lineWidth = 0.025 * w; g.strokeRect(0.04 * w, 0.06 * h, 0.92 * w, 0.88 * h);
@@ -134,7 +134,8 @@ function MirrorUnit({ useStore }) {
   );
 }
 
-function LampUnit({ useStore }) {
+/** The lamp with its lit gauze. `facing` is the way the light goes: −1 towards the left (a mirror bench: the lamp is to the right of the mirror), +1 towards the right (a lens bench). */
+export function LampUnit({ useStore, facing = -1 }) {
   const on = useStore((s) => s.object === 'lamp');
   const mark = useStore((s) => s.objectX); const d = useStore((s) => s.d.obj);
   const fig = useCanvasTexture(256, 256, paintFigure, []);
@@ -143,7 +144,7 @@ function LampUnit({ useStore }) {
   return (
     <group>
       <Upright mark={mark} top={AXIS_H - 4.4} />
-      <group position={[wx(mark + d), wy(0), 0]}>
+      <group position={[wx(mark + d), wy(0), 0]} scale-x={-facing}>
         <mesh position={[c(5.4), 0, 0]}><boxGeometry args={[c(10), c(8), c(8)]} /><meshStandardMaterial color="#6b768d" metalness={0.45} roughness={0.5} /></mesh>
         <mesh position={[c(0.2), 0, 0]}><boxGeometry args={[c(0.4), c(4.4), c(4.4)]} /><meshStandardMaterial color="#1a1e29" roughness={0.8} /></mesh>
         <mesh position={[-c(0.02), 0, 0]} rotation-y={-Math.PI / 2}><planeGeometry args={[2 * half, 2 * half]} /><meshBasicMaterial map={fig} toneMapped={false} /></mesh>
@@ -154,19 +155,19 @@ function LampUnit({ useStore }) {
 }
 
 /** The distant window: far beyond the end of the bench, large and bright, facing the mirror. */
-function WindowFar({ useStore }) {
+export function WindowFar({ useStore, at = 108, facing = -1, turn = 0 }) {
   const on = useStore((s) => s.object === 'window');
   const tex = useCanvasTexture(256, 192, paintWindow, []);
   if (!on) return null;
   return (
-    <group position={[wx(108), c(AXIS_H + 4), -c(8)]}>
+    <group position={[wx(at), c(AXIS_H + 4), -c(8)]} rotation-y={turn}><group scale-x={-facing}>
       <mesh rotation-y={-Math.PI / 2}><planeGeometry args={[c(40), c(30)]} /><meshBasicMaterial map={tex} toneMapped={false} /></mesh>
       <mesh position={[c(0.8), 0, 0]}><boxGeometry args={[c(1.2), c(34), c(44)]} /><meshStandardMaterial color="#141824" roughness={0.9} /></mesh>
-    </group>
+    </group></group>
   );
 }
 
-function ScreenUnit({ useStore }) {
+export function ScreenUnit({ useStore }) {
   const mark = useStore((s) => s.screenX); const d = useStore((s) => s.d.scr); const y = useStore((s) => s.screenY);
   const kind = useStore((s) => s.screenKind); const vw = useStore((s) => s.vw); const object = useStore((s) => s.object);
   const card = useCanvasTexture(CARD.w * 40, CARD.h * 40, (g) => paintCard(g, vw, object), [vw, object]);

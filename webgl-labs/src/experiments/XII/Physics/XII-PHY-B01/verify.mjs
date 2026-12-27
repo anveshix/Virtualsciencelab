@@ -121,12 +121,13 @@ const noteOf = (S, i) => S().rows[i].note;
   near(a.fMean, f, 0.2, 'mean of uv/(u+v) from six readings with the card, corrected');
   near(a.fGraph, f, 0.3, 'f from the intercepts of the graph');
   near(a.slope, -1, 0.04, 'the graph has slope −1');
+  assert.ok(a.f45 !== null && Math.abs(a.f45 - f) < 0.06 * f && a.uvGraph[0].points.length === 6, `f from the u–v curve and its 45° line: ${a.f45?.toFixed(2)}`);
   near(a.R, 2 * f, 0.4, 'R = 2f');
   assert.ok(a.fSd < 0.15, `the six values agree: sd ${a.fSd}`);
   assert.ok(S().rows.every((r) => r.notes.length === 0), `clean readings carry no complaints: ${S().rows.map((r) => r.note).join(' | ')}`);
   const mid = S().rows[2]; near(Number(mid.m), Number(mid.v) / Number(mid.u), 0.002, 'm = v/u');
   S().reveal(); assert.equal(S().revealed, true);
-  ok.push(`rough f, two index corrections, one height, six readings from 1.5 f to 4 f with the card: f = ${a.fMean.toFixed(2)} (true ${f}), from the graph ${a.fGraph.toFixed(2)}, slope ${a.slope.toFixed(3)}, R = ${a.R.toFixed(1)}; no complaints in the notebook`);
+  ok.push(`rough f, two index corrections, one height, six readings from 1.5 f to 4 f with the card: f = ${a.fMean.toFixed(2)} (true ${f}), from the graph ${a.fGraph.toFixed(2)}, from the 45° line ${a.f45.toFixed(2)}, slope ${a.slope.toFixed(3)}, R = ${a.R.toFixed(1)}; no complaints in the notebook`);
 }
 
 /* 5 ─ with the pin, by parallax */

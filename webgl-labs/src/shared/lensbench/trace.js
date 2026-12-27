@@ -114,6 +114,20 @@ export function bundle(seq, O, reach, h0, semi, n = N_RAYS) {
   }
   return out;
 }
+/**
+ * Like `bundle`, for a distant object: parallel rays at `angle` (rad; positive: the source is above the axis, so the light travels downward) aimed across the
+ * first opening, which is at the plane x = reach, centred on h0, half-height semi.
+ */
+export function bundleParallel(seq, angle, reach, h0, semi, n = N_RAYS) {
+  const out = []; const dx = Math.cos(angle); const dy = -Math.sin(angle); const x0 = reach - 40;
+  for (let i = 0; i < n; i += 1) {
+    const h = -semi + (2 * semi * (i + 0.5)) / n;
+    const py = h0 + h - ((reach - x0) * dy) / dx;
+    const t = trace(seq, { px: x0, py, dx, dy });
+    if (t.ray) out.push({ ray: t.ray, w: Math.abs(h), h, pts: t.pts });
+  }
+  return out;
+}
 /** Height at which a ray meets the plane x = xs (followed backwards if need be). */
 export const at = (r, xs) => r.py + ((xs - r.px) * r.dy) / r.dx;
 

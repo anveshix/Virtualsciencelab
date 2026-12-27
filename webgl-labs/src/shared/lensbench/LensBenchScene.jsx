@@ -26,26 +26,30 @@ function PinPost({ mark, d, y, tone = '#f1f5f9' }) {
   );
 }
 
-function LensUnit({ useStore }) {
-  const mark = useStore((s) => s.lensX); const dl = useStore((s) => s.d.L); const y = useStore((s) => s.lensY); const stop = useStore((s) => STOPS[s.stop].semi);
+/** A double-convex lens of glass in its ring, on its upright, with a card mask against the face towards the light if `stop` is less than the whole lens. */
+export function LensGlass({ item, mark, dl, y, stop }) {
   const geo = useMemo(() => {
-    const pts = []; const N = 20; const { R1, ap, t } = LENS;
-    for (let i = 0; i <= N; i += 1) { const r = (ap * i) / N; pts.push(new THREE.Vector2(c(r), c(-t / 2 + sagOf(R1, r)))); }       // the front face, axis to rim
-    for (let i = N; i >= 0; i -= 1) { const r = (ap * i) / N; pts.push(new THREE.Vector2(c(r), c(t / 2 - sagOf(R1, r)))); }       // the back face, rim to axis
+    const pts = []; const N = 20; const { R1, R2, ap, t } = item;
+    for (let i = 0; i <= N; i += 1) { const r = (ap * i) / N; pts.push(new THREE.Vector2(c(r), c(-t / 2 + sagOf(R1, r)))); }                  // the front face, axis to rim
+    for (let i = N; i >= 0; i -= 1) { const r = (ap * i) / N; pts.push(new THREE.Vector2(c(r), c(t / 2 - sagOf(Math.abs(R2), r)))); }       // the back face, rim to axis
     const g = new THREE.LatheGeometry(pts, 64); g.rotateZ(-Math.PI / 2); return g;
-  }, []);
-  const masked = stop < LENS.ap - 1e-9;
+  }, [item]);
+  const masked = stop < item.ap - 1e-9;
   return (
     <group>
-      <Upright mark={mark} top={AXIS_H + y - LENS.ap - 0.9} />
+      <Upright mark={mark} top={AXIS_H + y - item.ap - 0.9} />
       <group position={[wx(mark + dl), wy(y), 0]}>
         <mesh geometry={geo}><meshPhysicalMaterial color="#d6f1ff" transparent opacity={0.34} roughness={0.04} metalness={0} clearcoat={1} envMapIntensity={2} side={THREE.DoubleSide} depthWrite={false} /></mesh>
-        <mesh rotation-y={Math.PI / 2}><torusGeometry args={[c(LENS.ap + 0.22), c(0.32), 12, 56]} /><meshStandardMaterial color="#2c3448" metalness={0.6} roughness={0.45} /></mesh>
-        {masked ? <mesh position={[-c(LENS.t / 2 + 0.05), 0, 0]} rotation-y={-Math.PI / 2}><ringGeometry args={[c(stop), c(LENS.ap + 0.5), 56]} /><meshStandardMaterial color="#8a6b3f" roughness={0.9} side={THREE.DoubleSide} /></mesh> : null}
-        <mesh position={[0, -c(LENS.ap + 1.3), 0]}><boxGeometry args={[c(2.2), c(2.2), c(2.2)]} /><meshStandardMaterial color="#59647e" metalness={0.5} roughness={0.45} /></mesh>
+        <mesh rotation-y={Math.PI / 2}><torusGeometry args={[c(item.ap + 0.22), c(0.32), 12, 56]} /><meshStandardMaterial color="#2c3448" metalness={0.6} roughness={0.45} /></mesh>
+        {masked ? <mesh position={[-c(item.t / 2 + 0.05), 0, 0]} rotation-y={-Math.PI / 2}><ringGeometry args={[c(stop), c(item.ap + 0.5), 56]} /><meshStandardMaterial color="#8a6b3f" roughness={0.9} side={THREE.DoubleSide} /></mesh> : null}
+        <mesh position={[0, -c(item.ap + 1.3), 0]}><boxGeometry args={[c(2.2), c(2.2), c(2.2)]} /><meshStandardMaterial color="#59647e" metalness={0.5} roughness={0.45} /></mesh>
       </group>
     </group>
   );
+}
+function LensUnit({ useStore }) {
+  const mark = useStore((s) => s.lensX); const dl = useStore((s) => s.d.L); const y = useStore((s) => s.lensY); const stop = useStore((s) => STOPS[s.stop].semi);
+  return <LensGlass item={LENS} mark={mark} dl={dl} y={y} stop={stop} />;
 }
 
 function MirrorUnit({ useStore }) {

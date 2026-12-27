@@ -114,6 +114,7 @@ export const spec = {
       ],
     },
     { id: 'results', type: 'custom', Component: Results },
+    { id: 'uv', type: 'plot', title: 'v against u, and the 45° line', series: (s) => s.analysis.uvGraph, xLabel: 'u / cm', yLabel: 'v / cm', height: 170 },
     { id: 'graph', type: 'plot', title: '1/v against 1/u', series: (s) => s.analysis.graph, xLabel: '1/u / cm⁻¹', yLabel: '1/v / cm⁻¹', height: 170 },
     { id: 'spread', type: 'plot', title: 'f from each reading', series: (s) => s.analysis.spread, xLabel: 'reading', yLabel: 'f / cm', height: 130 },
   ],

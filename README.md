@@ -117,7 +117,8 @@ data/experiments/      one JSON per practical: theory, apparatus, procedure,
         realism.js   materials + lighting        interact.js  pointer + drag handles
    └─ src/assessment    scoring, viva
                               ↓
-      src/core         state machine, routing
+      src/core         machine.js + the state machines built on it: lab lifecycle, clock,
+                        service worker, experiment progress (docs/STATE-MACHINES.md)
       src/components   graph plotting
       src/offline      IndexedDB
       src/main.js      wires curriculum → model → renderer → DOM (the only DOM writer)
@@ -210,6 +211,20 @@ It is the slowest check here and the only one that can still be defeated by a pr
 cannot infer; where a procedure is genuinely not inferable, the experiment declares it in
 `simulation.goldenProcedure` rather than leaving an audit to guess and report a sound model as
 broken.
+
+**`npm run audit:machines` — is the app's state trustworthy?**
+
+Anything the app does over time — a lab loading, running, failing and recovering; the clock; saving
+to the device; the service worker — is an explicit state machine (`src/core/machine.js`,
+catalogue and diagrams in `docs/STATE-MACHINES.md`). Each is readable from the page
+(`html[data-lab="ready"]`, `data-clock`, `data-persist`, `data-sw`, `data-experiment`) and from a console or
+a test: `__vlab.snapshot()` returns every machine's state, context and the events it would accept right now —
+wait for a state instead of sleeping. This audit walks each machine, checks the rebuilt experiment
+journey against the implementation it replaced, proves that everything the app imports is in the
+service worker's precache list (a missing module kills the first offline start), warns about any *new*
+hand-rolled state variable, and replays in a browser the four defects this work removed: leaving a lab
+that is still loading, two quick openings, a failed IndexedDB open, and starting offline.
+`--no-browser` runs the pure part in seconds.
 
 **The rest**, each a few seconds:
 

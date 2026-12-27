@@ -3,7 +3,14 @@
  * INITIALISED → READY → RUNNING → MEASURING → OBSERVATION → CALCULATION
  *            → RESULT → ASSESSMENT → COMPLETED
  * RESET / RETRY are legal from anywhere.
+ *
+ * The legality table below is the same data it always was; it is now the definition of a real machine
+ * (src/core/machine.js), so the state is mirrored as `data-experiment` on <html>, shows up in
+ * `__vlab.snapshot()` with the events that would be accepted next, and every refused step is counted. The class keeps
+ * the interface the rest of the app was written against: `state`, `can()`, `to()`, `reset()`, `history`, `furthest`.
  */
+import { createMachine } from './machine.js';
+
 export const STATES = Object.freeze({
   INITIALISED: 'INITIALISED',
   READY: 'READY',
@@ -28,35 +35,45 @@ const FORWARD = {
   COMPLETED: ['ASSESSMENT'],
 };
 
+/** One event per state, named after the state it leads to. Every state accepts READY (reset / retry) and itself. */
+export const EXPERIMENT_DEFINITION = {
+  id: 'experiment',
+  initial: STATES.INITIALISED,
+  on: { READY: STATES.READY },
+  states: Object.fromEntries(Object.keys(STATES).map((s) => [s, { on: Object.fromEntries([...(FORWARD[s] || []), s].map((t) => [t, t])) }])),
+};
+
 export class ExperimentMachine {
   constructor(onChange) {
-    this.state = STATES.INITIALISED;
+    this.machine = createMachine(EXPERIMENT_DEFINITION, { warn: () => {} });   // refusals are reported by to(), once, in the old words
     this.history = [this.state];
     this.onChange = onChange || (() => {});
   }
 
+  get state() { return this.machine.state; }
+
   can(next) {
-    if (next === STATES.READY || next === this.state) return true; // RESET / RETRY
-    return (FORWARD[this.state] || []).includes(next);
+    return this.machine.can(next);                // READY (RESET / RETRY) and "stay where you are" are in every state's table
   }
 
   to(next, meta = {}) {
     if (!STATES[next]) throw new Error(`Unknown state: ${next}`);
+    const prev = this.state;
     if (!this.can(next)) {
-      console.warn(`[state] illegal transition ${this.state} → ${next}`);
+      console.warn(`[state] illegal transition ${prev} → ${next}`);
+      this.machine.send(next);                    // refused — and counted, so it shows up in __vlab.snapshot().experiment.refused
       return false;
     }
-    const prev = this.state;
-    this.state = next;
     this.history.push(next);
+    this.machine.send(next, meta);
     this.onChange(next, prev, meta);
     return true;
   }
 
   reset() {
     const prev = this.state;
-    this.state = STATES.READY;
     this.history.push('RESET');
+    this.machine.send(STATES.READY, { reset: true });
     this.onChange(this.state, prev, { reset: true });
   }
 

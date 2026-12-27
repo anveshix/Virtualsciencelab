@@ -1,10 +1,11 @@
 import { chromium } from 'playwright';
+import { findChrome } from './lib/chrome.mjs';
 import { readFile } from 'node:fs/promises';
 const root = process.env.VLAB_ROOT || process.cwd();
 const idx = JSON.parse(await readFile(`${root}/data/experiments/index.json`,'utf8'));
 const ids = idx.experiments.filter(e=>e.contentStatus==='published').map(e=>e.id);
 
-const browser = await chromium.launch({ executablePath:'/opt/pw-browsers/chromium-1194/chrome-linux/chrome' });
+const browser = await chromium.launch({ executablePath: findChrome() });
 const page = await browser.newPage({ viewport:{width:1280,height:820} });
 let cur='', errs=[];
 page.on('pageerror', e => errs.push(`${cur}: ${e.message}`));

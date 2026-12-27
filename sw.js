@@ -3,14 +3,19 @@
  * Strategy: precache the whole shell on install; cache-first at runtime so the
  * lab NEVER waits on a network. Navigation falls back to the cached index.
  */
-const VERSION = 'vlab-2026-27-v37';
+const VERSION = 'vlab-2026-27-v38';
 const SHELL = [
   "./",
   "index.html",
   "manifest.webmanifest",
   "assets/app.css",
   "src/main.js",
+  "src/core/machine.js",
   "src/core/state-machine.js",
+  "src/core/lab-machine.js",
+  "src/core/clock-machine.js",
+  "src/core/sw-machine.js",
+  "src/core/lab-error-boundary.js",
   "src/utils/rng.js",
   "src/utils/measure.js",
   "src/components/graph.js",
@@ -20,6 +25,8 @@ const SHELL = [
   "src/simulation/renderers/realism.js",
   "src/simulation/renderers/interact.js",
   "src/simulation/fluids.js",
+  "src/simulation/one-specimen.js",
+  "src/simulation/null-point.js",
   "src/simulation/renderers/index.js",
   "data/curriculum/cbse-2026-27.json",
   "data/experiments/index.json",

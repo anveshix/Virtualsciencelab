@@ -664,3 +664,5 @@ footer a{color:var(--muted)}
 .lab-error-detail code{display:block;margin-top:7px;padding:8px 10px;border-radius:8px;
   background:color-mix(in srgb,var(--muted,#7080a0) 12%,transparent);
   font-size:11px;line-height:1.5;word-break:break-word;user-select:text}
+
+html[data-lab="loading"] body { cursor: progress; }

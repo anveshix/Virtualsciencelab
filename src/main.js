@@ -3,6 +3,9 @@
  * Wires curriculum data → simulation engine → components. No framework.
  */
 import { ExperimentMachine, STATES, STATE_LABELS } from './core/state-machine.js';
+import { createLabMachine } from './core/lab-machine.js';
+import { createClockMachine } from './core/clock-machine.js';
+import { createSwMachine } from './core/sw-machine.js';
 import { renderScene, finishFrame, setCanvasTheme, resetScene } from './simulation/renderers/apparatus.js';
 import * as Interact from './simulation/renderers/interact.js';
 import { resetFluids } from './simulation/fluids.js';
@@ -207,9 +210,6 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const app = {
-  speed: 1,
-  paused: false,
-  stepOnce: false,
   curriculum: null,
   experiments: [],
   cls: DB.getSetting('class', 'XI'),
@@ -231,6 +231,39 @@ const app = {
   answers: {},
   vivaAttempts: [],
 };
+
+/*
+ * The machines (src/core/*-machine.js; the catalogue is docs/STATE-MACHINES.md). Each is mirrored into <html> as a data-
+ * attribute so a test or an agent can WAIT FOR A STATE instead of sleeping: html[data-lab="ready"], [data-clock="paused"],
+ * [data-persist="degraded"], [data-sw="updated"] — and `__vlab.snapshot()` in a console prints them all.
+ */
+const clock = createClockMachine();
+clock.reflect('data-clock', { context: { 'data-clock-speed': (c) => c.speed } });
+
+const lab = createLabMachine({
+  showHome: () => { show('#viewHome'); app.exp = null; document.documentElement.removeAttribute('data-experiment'); },
+  showTeacher: () => { showTeacher(); },
+  load: (ctx) => loadLab(ctx.id, ctx.token),
+  endLoad: () => $('#viewHome')?.removeAttribute('aria-busy'),
+  build: (ctx, payload) => buildLab(payload),
+  startLoop: () => startLoop(),
+  stopLoop: () => stopLoop(),
+  showFailure: (ctx) => showLabFailure(ctx),
+  rebuild: () => rebuildLab(),
+});
+lab.reflect('data-lab', { context: { 'data-lab-id': (c) => c.id } });
+
+DB.persistence.reflect('data-persist');
+let persistenceWasDegraded = false;
+DB.persistence.subscribe((to) => {
+  if (to === 'degraded' && !persistenceWasDegraded) {
+    persistenceWasDegraded = true;                 // once per episode: a retry that fails again is not news
+    toast('This browser is not letting the app save to the device (private mode?). Your readings are kept until you close the tab.', 'warn');
+  } else if (to === 'ready' && persistenceWasDegraded) {
+    persistenceWasDegraded = false;
+    toast('Saving to this device works again — your readings were kept.', 'good');
+  }
+});
 
 /* ═══════════════ boot ═══════════════ */
 /*
@@ -527,68 +560,85 @@ const truncate = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 /* ═══════════════ routing ═══════════════ */
 function route() {
   const h = location.hash;
-  stopLoop();
-  if (h === '#teacher') return showTeacher();
+  if (h === '#teacher') { lab.send('TEACHER'); return; }
   const m = h.match(/^#\/exp\/([\w-]+)$/);
   if (m) {
     const meta = app.experiments.find((e) => e.id === m[1]);
-    /* The index entry is only a summary; the lab needs the full record, which
-       is fetched here (and cached) rather than at boot. */
-    if (meta) {
-      /* A lab is three awaits deep — the experiment JSON, its model, its
-         renderers — and any of them can reject: a first visit made offline, a
-         truncated cache entry, a model that throws in init(). Before this
-         catch existed such a failure was an unhandled rejection and the
-         student got a blank bench with no explanation. */
-      return loadFullExperiment(meta.id)
-        .then((full) => {
-          if (!full) throw new Error('Experiment record is empty or unreadable');
-          return openLab(full);
-        })
-        .catch((err) => failLab('opening the experiment', err, meta.id));
-    }
+    if (meta) { lab.send('OPEN', { id: meta.id }); return; }
     /* A stale bookmark or a typed id. Silently landing on the home screen
        looks like the app ignored the request, so say what happened. */
-    show('#viewHome');
-    app.exp = null;
+    lab.send('HOME');
     toast(`No experiment with id "${m[1]}".`, 'bad');
-    return undefined;
+    return;
   }
-  show('#viewHome');
-  app.exp = null;
-  return undefined;
+  lab.send('HOME');
 }
 
 /**
- * Contain a lab failure: stop the loop, keep the rest of the app alive, and
- * offer the student a way back. Retry re-opens the experiment from its JSON;
- * Reset rebuilds the model state on the bench already loaded.
+ * The asynchronous half of opening a lab.
+ *
+ * A lab is three awaits deep — the experiment JSON, its model and renderers, its saved readings — and any of them can
+ * reject: a first visit made offline, a truncated cache entry, a model that throws in init(). Everything that comes
+ * back is addressed to the `token` this load was started under; the lab machine refuses a result whose token is no
+ * longer current, so a student who has already moved on (back to the home page, or to another lab) is not pulled
+ * back to the lab they left, and a failure from an abandoned load is logged, not shown.
  */
-function failLab(where, error, expId = app.exp?.id) {
+function loadLab(id, token) {
+  clearLabError();               // a previous lab's failure never follows us here
+  $('#viewHome')?.setAttribute('aria-busy', 'true');
+  loadFullExperiment(id)
+    .then(async (full) => {
+      if (!full) throw new Error('Experiment record is empty or unreadable');
+      /* Model and renderers are fetched here rather than at boot. Both are cached, so re-entering a lab is instant. */
+      const [model, rendererMod] = await Promise.all([
+        loadModel(full.simulation.model),
+        import('./simulation/renderers/index.js'),
+      ]);
+      const rows = (await DB.loadObservations(full.id)) || [];
+      const payload = { token, exp: full, model, renderers: rendererMod.RENDERERS, rows };
+      if (lab.can('LOADED', payload)) lab.send('LOADED', payload);
+    })
+    .catch((err) => failLab('opening the experiment', err, id, token));
+}
+
+/**
+ * Contain a lab failure: the machine leaves `ready` (which stops the loop), keeps the rest of the app alive, and
+ * offers the student a way back. Retry opens the experiment again from its JSON; Reset rebuilds the model state on the
+ * bench already loaded.
+ */
+function failLab(where, error, expId = lab.context.id ?? app.exp?.id, token) {
   console.error(`[lab:${expId || '?'}] ${where}`, error);
-  stopLoop();
+  const payload = { where, error, token };
+  if (lab.can('FAIL', payload)) lab.send('FAIL', payload);
+}
+
+function showLabFailure(ctx) {
   show('#viewLab');
   showLabError({
-    where,
-    error,
-    expId,
-    onRetry: () => { const h = location.hash; location.hash = ''; setTimeout(() => { location.hash = h; }, 0); },
+    where: ctx.where,
+    error: ctx.error,
+    expId: ctx.id,
+    onRetry: () => lab.send('OPEN', { id: ctx.id }),
     onReset: () => {
-      try {
-        if (!app.exp || !app.model) { location.hash = ''; return; }
-        app.inputs = initialInputs(app.exp, app.model);
-        app.state = app.model.init(app.inputs);
-        app.machine = new ExperimentMachine(renderStateTrack);
-        app.machine.to(STATES.READY);
-        resetFluids();
-        resetScene();
-        buildToolbar();
-        buildControls();
-        renderStateTrack();
-        startLoop();
-      } catch (e) { failLab('resetting the apparatus', e, expId); }
+      /* Only a bench that was actually built for THIS lab can be reset; otherwise there is nothing to rebuild, so go home. */
+      if (!(app.exp && app.model && app.exp.id === ctx.id)) { location.hash = ''; return; }
+      try { lab.send('RESET'); } catch (e) { failLab('resetting the apparatus', e, ctx.id); }
     },
   });
+}
+
+/** RESET from `failed`: rebuild the model state and the controls on the bench already loaded. The loop restarts when `ready` is entered. */
+function rebuildLab() {
+  app.inputs = initialInputs(app.exp, app.model);
+  app.state = app.model.init(app.inputs);
+  app.machine = new ExperimentMachine(renderStateTrack);
+  app.machine.machine.reflect('data-experiment');
+  app.machine.to(STATES.READY);
+  resetFluids();
+  resetScene();
+  buildToolbar();
+  buildControls();
+  renderStateTrack();
 }
 
 function show(id) {
@@ -618,24 +668,22 @@ function initialInputs(exp, model) {
 }
 
 /* ═══════════════ lab ═══════════════ */
-async function openLab(exp) {
-  clearLabError();               // a previous lab's failure never follows us here
+/**
+ * The synchronous half of opening a lab: everything has loaded and this is still the current load, so build the bench.
+ * Runs as the effect of LOADED; the animation loop starts when `ready` is entered, straight after.
+ */
+function buildLab({ exp, model, renderers, rows }) {
   app.exp = exp;
-  /* Model and renderers are fetched here rather than at boot. Both are cached,
-     so re-entering a lab is instant. */
-  const [model, rendererMod] = await Promise.all([
-    loadModel(exp.simulation.model),
-    import('./simulation/renderers/index.js'),
-  ]);
-  app.renderers = rendererMod.RENDERERS;
+  app.renderers = renderers;
   app.model = model;
   app.inputs = initialInputs(exp, app.model);
   app.state = app.model.init(app.inputs);
   app.answers = {};
   app.vivaAttempts = [];
   app.tab = 'procedure';
-  app.rows = (await DB.loadObservations(exp.id)) || [];
+  app.rows = rows;
   app.machine = new ExperimentMachine(renderStateTrack);
+  app.machine.machine.reflect('data-experiment');
   app.machine.to(STATES.READY);
 
   show('#viewLab');
@@ -651,9 +699,7 @@ async function openLab(exp) {
   resetFluids();                 // a new bench starts with a still surface
   resetScene();                  // and is re-framed for its own apparatus
   Interact.attach($('#cv'), onCanvasDrag);
-  app.speed = 1;
-  app.paused = false;
-  app.stepOnce = false;
+  clock.send('RESET');
   app.gateSig = null;
   app.clockUseful = modelEvolves(app.model, app.inputs);
   buildToolbar();
@@ -665,7 +711,6 @@ async function openLab(exp) {
   selectBenchTab('controls');
   renderTable();
   renderStateTrack();
-  startLoop();
   DB.saveProgress(exp.id, { opened: true, title: exp.title, class: exp.class });
 }
 
@@ -812,9 +857,9 @@ function modelEvolves(model, inputs) {
 function syncSpeedFlag() {
   const el = $('#speedFlag');
   if (!el) return;
-  const off = app.paused || app.speed !== 1;
+  const off = clock.matches('paused') || clock.context.speed !== 1;
   el.hidden = !off;
-  el.textContent = app.paused ? 'Paused' : `Clock ×${app.speed}`;
+  el.textContent = clock.matches('paused') ? 'Paused' : `Clock ×${clock.context.speed}`;
 }
 
 /**
@@ -830,18 +875,18 @@ function buildClock() {
   if (!app.clockUseful) { host.hidden = true; host.innerHTML = ''; return; }
   host.hidden = false;
   host.innerHTML = `
-    <button class="btn sm" id="kPause" aria-pressed="${String(app.paused)}" title="Pause or resume the simulated clock">${app.paused ? '▶ Play' : '⏸ Pause'}</button>
+    <button class="btn sm" id="kPause" aria-pressed="${String(clock.matches('paused'))}" title="Pause or resume the simulated clock">${clock.matches('paused') ? '▶ Play' : '⏸ Pause'}</button>
     <button class="btn sm" id="kStep" title="Advance the simulation by one small step">⏭ Step</button>
     <span class="clock-label" id="kLabel">Clock</span>
     <div class="seg clock-seg" role="group" aria-label="Simulation speed">
-      ${SPEEDS.map((v) => `<button type="button" data-s="${v}" aria-pressed="${String(app.speed === v)}" title="${v === 1 ? 'Real time' : `${v}× real time — the clock is compressed, the physics is not`}">${v}×</button>`).join('')}
+      ${SPEEDS.map((v) => `<button type="button" data-s="${v}" aria-pressed="${String(clock.context.speed === v)}" title="${v === 1 ? 'Real time' : `${v}× real time — the clock is compressed, the physics is not`}">${v}×</button>`).join('')}
     </div>`;
   syncSpeedFlag();
-  $('#kPause').onclick = () => { app.paused = !app.paused; buildClock(); };
-  $('#kStep').onclick = () => { app.stepOnce = true; };
+  $('#kPause').onclick = () => { clock.send(clock.matches('paused') ? 'PLAY' : 'PAUSE'); buildClock(); };
+  $('#kStep').onclick = () => { clock.send('STEP'); };
   host.querySelectorAll('.clock-seg button').forEach((b) => {
     b.onclick = () => {
-      app.speed = Number(b.dataset.s);
+      clock.send('SPEED', Number(b.dataset.s));
       host.querySelectorAll('.clock-seg button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       syncSpeedFlag();
     };
@@ -1883,6 +1928,7 @@ const FIXED_DT = 1 / 120;
 const MAX_CATCHUP = 0.25; // seconds of simulation per frame, worst case
 
 function startLoop() {
+  stopLoop();                    // one loop, ever: starting while one is running replaces it instead of joining it
   app.running = true;
   app.last = performance.now();
   app.accumulator = 0;
@@ -1892,8 +1938,8 @@ function startLoop() {
     app.last = now;
     /* Paused: the bench still redraws (so a drag or a control change is seen)
        but simulated time does not advance, except for a single requested step. */
-    let elapsed = app.paused ? 0 : Math.min(MAX_CATCHUP, wall) * (app.speed || 1);
-    if (app.stepOnce) { elapsed = 1 / 30; app.stepOnce = false; }
+    let elapsed = clock.matches('paused') ? 0 : Math.min(MAX_CATCHUP, wall) * (clock.context.speed || 1);
+    if (clock.context.step) { elapsed = 1 / 30; clock.send('STEPPED'); }
     app.accumulator += elapsed;
     if (app.state) {
       let steps = 0;
@@ -1960,11 +2006,12 @@ function startLoop() {
       failLab('drawing the apparatus', err);
       return;
     }
+    if (!app.running) return;    // stopped from inside this very frame (a failure, or the student leaving)
     app.raf = requestAnimationFrame(tick);
   };
   app.raf = requestAnimationFrame(tick);
 }
-function stopLoop() { app.running = false; if (app.raf) cancelAnimationFrame(app.raf); }
+function stopLoop() { app.running = false; if (app.raf) cancelAnimationFrame(app.raf); app.raf = null; }
 
 function draw() {
   const canvas = $('#cv');
@@ -3249,9 +3296,22 @@ function toast(msg, kind = '') {
 }
 
 function registerSW() {
-  if (!('serviceWorker' in navigator)) return;
-  if (location.protocol === 'file:') return;
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  const sw = createSwMachine();
+  sw.reflect('data-sw');
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') { sw.send('UNSUPPORTED'); return; }
+  sw.send('REGISTER');
+  /* The page that was already controlled when it loaded is the page an update changes under: tell it, never reload it
+     (a student may be mid-experiment). The very first install also changes the controller, and is not news. */
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return;
+    sw.send('UPDATED');
+    toast('A newer version of the app has been installed. Reload between experiments to use it.', 'good');
+  });
+  navigator.serviceWorker.register('sw.js')
+    .then(() => navigator.serviceWorker.ready)
+    .then(() => { if (sw.can('ACTIVE')) sw.send('ACTIVE'); })   // an update that landed first has already gone past `active`
+    .catch(() => sw.send('FAILED'));
   let deferred;
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();

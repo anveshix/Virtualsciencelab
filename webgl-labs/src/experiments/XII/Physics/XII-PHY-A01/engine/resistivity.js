@@ -4,8 +4,7 @@
  * The bench is the circuit kit's (shared/circuit): an eliminator, a plug key, a rheostat, an ammeter, a voltmeter and a wire on a board. Here are the parts' numbers, the
  * wires, the screw gauge with its zero error, and the board's scale; and `analyse`, which turns what the student wrote down — and only that — into R, D, L and ρ.
  */
-import { SCREWS, screwDisplay, restGap } from '../../../../../shared/measure/instruments.js';
-import { EYES, PARALLAX_DIV } from '../../../../../shared/circuit/meters.js';
+import { WIRES, GAUGE, UNITS_PER_M, CLAMP_HALF, analyseGaugeLength } from '../../../../../shared/circuit/wireKit.js';
 import { linearFit } from '../../../../../shared/numerics.js';
 
 export const CFG = {
@@ -14,21 +13,6 @@ export const CFG = {
   subtitle: 'Wire the circuit, read the meters, measure D with the screw gauge and L against the scale',
   camera: { position: [0.2, 4.9, 5.7], fov: 42, target: [0, 0, 0.15], min: 2.4, max: 11, polar: [0.25, 1.4] },
 };
-
-/* ── The board: a metre of scale in 1.5 scene units, the clamps 1.42 units apart ──────────────────────────── */
-export const UNITS_PER_M = 1.5;
-export const CLAMP_HALF = 0.71;
-export const L_TRUE = (2 * CLAMP_HALF) / UNITS_PER_M;                                     // m: 0.947368…
-export const CLAMP_MM = { A: (0.5 - CLAMP_HALF / UNITS_PER_M) * 1000, B: (0.5 + CLAMP_HALF / UNITS_PER_M) * 1000 };
-
-/* ── The wires ─────────────────────────────────────────────────────────────────────────────────────── */
-const drift = (k) => [[0.004, -0.003, 0.002, -0.003], [-0.002, 0.004, -0.004, 0.002], [0.003, 0.001, -0.002, -0.002]][k];
-export const WIRES = {
-  constantan: { label: 'Constantan', swg: 30, rho: 4.9e-7, alpha: 1e-5, d: 0.315e-3, L: L_TRUE, h: 15, eps: 0.3, rhoM: 8900, cp: 390, colour: '#c58a5a', drift: drift(0), ovality: 0.004, theta0: 20 },
-  nichrome: { label: 'Nichrome', swg: 28, rho: 1.1e-6, alpha: 1.7e-4, d: 0.376e-3, L: L_TRUE, h: 15, eps: 0.3, rhoM: 8400, cp: 450, colour: '#9aa3ad', drift: drift(1), ovality: 0.005, theta0: 70 },
-  manganin: { label: 'Manganin', swg: 32, rho: 4.4e-7, alpha: 1e-5, d: 0.274e-3, L: L_TRUE, h: 15, eps: 0.3, rhoM: 8400, cp: 410, colour: '#b08968', drift: drift(2), ovality: 0.003, theta0: 130 },
-};
-export const WIRE_IDS = Object.keys(WIRES);
 
 /** The parts, where they stand on the bench (x, z in scene units) and what each is. */
 export const DEFS = [
@@ -44,27 +28,6 @@ export const lcOf = (def, range) => def.ranges[range].fs / def.ranges[range].div
 
 /** The wire on the board feels: what a finger on it would say. */
 export const feel = (T) => (T < 30 ? 'cool' : T < 42 ? 'faintly warm' : T < 65 ? 'warm' : T < 100 ? 'hot' : 'too hot to hold');
-
-/* ── The screw gauge ──────────────────────────────────────────────────────────────────────────────── */
-export const GAUGE = { ...SCREWS.sg50, zeroDiv: 4, backlash: 0.012, label: 'pitch 0.5 mm, 50 divisions (L.C. 0.01 mm)' };
-export const GAUGE_ZERO_MM = GAUGE.zeroDiv * GAUGE.lc;
-export const PLACES = [0, 1, 2, 3]; export const ANGLES = [0, 90];
-const PARALLAX = (eye) => (EYES[eye] ?? 0) * PARALLAX_DIV;
-
-/** The width of the wire at a place along it and a turn about it: the nominal, a drift along the length, an ovality round it. */
-export function widthOf(w, place, angle) {
-  return w.d * 1000 + (w.drift[place] ?? 0) + w.ovality * Math.cos((2 * (angle - w.theta0) * Math.PI) / 180);
-}
-
-/** What the gauge does and shows, from where the screw has been put. */
-export function gaugeView(which, g, eye) {
-  const w = WIRES[which]; const width = widthOf(w, g.place, g.angle);
-  const compliance = 0.02 * (g.ratchet ? 0.03 : 1);
-  const rest = g.inJaws ? restGap(g.opening, width, compliance) : { gap: Math.max(0, g.opening), gripped: g.opening <= 1e-6, loose: g.opening > 1e-6, closed: g.opening <= 1e-6 };
-  const shift = (g.side * GAUGE.backlash) / 2;
-  const disp = screwDisplay(GAUGE, rest.gap, GAUGE_ZERO_MM + shift, { parallax: PARALLAX(eye) });
-  return { width, rest, disp, shift };
-}
 
 /* ── What the notebook comes to ─────────────────────────────────────────────────────────────────── */
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
@@ -104,23 +67,12 @@ export function analyse(nb, which) {
   if (!warm && Number.isFinite(rise) && rise > 0.04) flags.push(`V/I rises by ${(rise * 100).toFixed(0)} % across your readings: the wire was warming. Keep the plug out between readings.`);
   if (pts.length && pts.length < 5) flags.push('Fewer than five readings: the line is badly determined.');
 
-  const zg = nb.gaugeRows.filter((r) => r.kind === 'zero').map((r) => r.obs);
-  const wg = nb.gaugeRows.filter((r) => r.kind === 'wire' && r.wire === which);
-  const zeroG = zg.length ? mean(zg) : NaN;
-  if (wg.length && !zg.length) flags.push('The zero error of the screw gauge was not found: it is in every diameter.');
-  if (wg.some((r) => !r.ratchet)) flags.push('A diameter was read without the ratchet: the wire is squeezed a little.');
-  if (wg.some((r) => !r.gripped)) flags.push('A diameter was read with the jaws not touching the wire.');
-  if (wg.length && wg.length < 4) flags.push('Fewer than four diameters: the wire is not quite round or uniform, so take several, at different places and turned through a right angle.');
-  const Dmm = wg.length ? mean(wg.map((r) => r.obs)) - (zg.length ? zeroG : 0) : NaN;
-  const dD = wg.length ? Math.hypot(sd(wg.map((r) => r.obs)) / Math.sqrt(wg.length), GAUGE.lc / Math.sqrt(12)) : NaN;
-
-  const A = nb.lengthRows.filter((r) => r.clamp === 'A').map((r) => r.mm); const B = nb.lengthRows.filter((r) => r.clamp === 'B').map((r) => r.mm);
-  const L = A.length && B.length ? mean(B) - mean(A) : NaN;
-  const dL = A.length && B.length ? Math.hypot(0.3, 0.3) : NaN;
+  const gl = analyseGaugeLength(nb, which); flags.push(...gl.flags);
+  const { Dmm, dD, nD, zeroG, L, dL } = gl;
 
   const rho = (R * Math.PI * (Dmm / 1000) ** 2) / (4 * (L / 1000));
   const drho = rho * Math.hypot(dR / R || 0, (2 * dD) / Dmm || 0, dL / L || 0);
   const Imax = pts.length ? Math.max(...pts.map((p) => p[0])) : 0;
   const series = pts.length ? [{ name: 'V against I', points: pts, line: fit && fit.n >= 3 ? [[0, fit.intercept], [Imax * 1.05, fit.intercept + fit.slope * Imax * 1.05]] : undefined }] : [];
-  return { n: rows.length, pts, used: pts.length, left, R, dR, byFit, slope: fit ? fit.slope : NaN, Rmean, intercept: fit ? fit.intercept : NaN, Dmm, dD, nD: wg.length, zeroG, L, dL, rho, drho, rise, flags, series };
+  return { n: rows.length, pts, used: pts.length, left, R, dR, byFit, slope: fit ? fit.slope : NaN, Rmean, intercept: fit ? fit.intercept : NaN, Dmm, dD, nD, zeroG, L, dL, rho, drho, rise, flags, series };
 }

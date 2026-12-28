@@ -14,7 +14,7 @@
  *   quantity(d,c)     for the meters: what the coil is measuring, signed
  */
 import { gaussian, clamp } from '../numerics.js';
-import { needleStep, moving, STOP_HI } from './meters.js';
+import { needleStep, moving, STOP_HI, lcOfRange } from './meters.js';
 
 export const LEAD_R = 0.02;            // Ω: one lead, with the clamped ends at both of its posts
 export const OPEN = 1e9;               // Ω: a part that has failed open
@@ -27,18 +27,29 @@ const cap = (x, n) => Math.min(Math.max(x, 0), n);
 /** The resistance of a specimen wire at temperature T: ρ₂₀ (1 + α (T − 20)) L / (π d² / 4), with d the diameter that goes into the resistance (what the gauge finds is that, give or take the wire's own unevenness). */
 export const wireR = (w, T) => ((w.rho * w.L) / ((Math.PI * w.d * w.d) / 4)) * (1 + w.alpha * (T - 20));
 
+/** A long thin wire in still air for `dt` seconds with `P` watts in it: it heads for the temperature at which what it loses (convection h ΔT, and radiation if it is oxidised) equals P, with the time constant of its own heat capacity. */
+export function heatWire(w, P, T, dt) {
+  const q = P / (Math.PI * w.d * w.L);                                     // W per m² of the wire's skin
+  let Tss = AMBIENT_C + q / w.h; const eps = w.eps ?? 0;
+  if (eps) for (let k = 0; k < 8; k += 1) { const Tk = Tss + 273.15; Tss -= (w.h * (Tss - AMBIENT_C) + eps * SIGMA * (Tk ** 4 - (AMBIENT_C + 273.15) ** 4) - q) / (w.h + 4 * eps * SIGMA * Tk ** 3); }
+  const hEff = Tss - AMBIENT_C > 1e-9 ? q / (Tss - AMBIENT_C) : w.h;
+  const tau = (w.rhoM * w.cp * w.d) / (4 * hEff);                        // a long thin wire: c m / (h S), with m / S = ρ_m d / 4
+  return Tss + (T - Tss) * Math.exp(-dt / tau);
+}
+
 /** The common part of an ammeter, voltmeter and galvanometer: needle dynamics, the stops, a slammed needle, a burnt coil. */
 function meterAdvance(burnAt) {
   return (d, s, c) => {
     const dial = KINDS[d.kind].dial(d, s);
     const q = KINDS[d.kind].quantity(d, c);
-    const target = s.burnt ? 0 : (s.gain * q * dial.div) / dial.fs + s.zero;
+    const per = dial.centre ? dial.div / 2 : dial.div; const mid = dial.centre ? dial.div / 2 : 0;     // divisions either side of the zero, and where the zero is
+    const target = s.burnt ? mid : mid + (s.gain * q * per) / dial.fs + s.zero;
     let { over, hit, zero, burnt } = s;
     if (!burnt) {
       over = Math.abs(q) > burnAt * dial.fs ? over + c.dt : Math.max(0, over - 0.5 * c.dt);
-      if (over > 0.4) { burnt = true; c.event(`burnt-${d.id}`, `The ${d.name.toLowerCase()} has burnt out: far too much for its range went through it. It reads nothing now.`, { trip: true }); }
-      if (target > 1.6 * dial.div && !hit) { hit = true; zero += 0.15 + 0.35 * c.rng(); c.event(`bent-${d.id}`, `The needle of the ${d.name.toLowerCase()} was slammed against its stop and is bent: its zero has moved. Use a larger range first.`, {}); }
-      if (target < 1.2 * dial.div) hit = false;
+      if (over > 0.4) { burnt = true; c.event(`burnt-${d.id}`, `The ${d.name.toLowerCase()} has burnt out: far too much for it went through it. It reads nothing now.`, { trip: true }); }
+      if (Math.abs(target - mid) > 1.6 * per && !hit) { hit = true; zero += 0.15 + 0.35 * c.rng(); c.event(`bent-${d.id}`, `The needle of the ${d.name.toLowerCase()} was slammed against its stop and is bent: its zero has moved.${dial.centre ? ' Put more resistance in series with it first.' : ' Use a larger range first.'}`, {}); }
+      if (Math.abs(target - mid) < 1.2 * per) hit = false;
     }
     const n = needleStep(s, target, c.dt, dial.div);
     return { ...s, theta: n.theta, vel: n.vel, over, hit, zero, burnt, target, still: !moving({ theta: n.theta, vel: n.vel }, target) };
@@ -46,9 +57,24 @@ function meterAdvance(burnAt) {
 }
 
 const meterState = (d, rng) => ({
-  range: 0, theta: 0, vel: 0, target: 0, over: 0, hit: false, burnt: false, still: true,
+  range: 0, theta: d.ranges[0].centre ? d.ranges[0].div / 2 : 0, vel: 0, target: d.ranges[0].centre ? d.ranges[0].div / 2 : 0, over: 0, hit: false, burnt: false, still: true,
   zero: d.zero ?? 0.25 * gaussian(rng), gain: d.gain ?? 1 + 0.008 * gaussian(rng),
 });
+
+
+/** The resistance of a plug box: the coils whose plugs are out, each a little off its marking, and a few milliohms for every plug that is in. */
+export function boxR(d, plugs) {
+  const err = d.err ?? d.coils.map((_, k) => 0.007 * Math.sin(2.7 * k + 1.3 + d.coils.length));
+  let R = 0.01; plugs.forEach((inn, k) => { R += inn ? 0.002 + (d.dirty?.[k] ?? 0) : d.coils[k] * (1 + err[k]); });
+  return R;
+}
+/** How much of the wire's resistance lies to the left of a point x (0…1): x, but for a slight unevenness of the wire and a step where it has been scraped. */
+export function bridgeF(d, x, scars = []) {
+  const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+  const raw = (u) => u + (d.uneven ?? 0.003) * Math.sin(2 * Math.PI * u) + 0.0015 * Math.sin(4 * Math.PI * u + 0.7) + scars.reduce((a, c) => a + c.k * smooth((u - c.x) / 0.01 + 0.5), 0);
+  const lo = raw(0); const hi = raw(1);
+  return (raw(Math.min(1, Math.max(0, x))) - lo) / (hi - lo);
+}
 
 export const KINDS = {
   /** A battery eliminator: a selectable EMF behind an internal resistance, and a fuse. */
@@ -97,7 +123,7 @@ export const KINDS = {
     posts: { '+': [-0.13, 0.06, 0.15], '-': [0.13, 0.06, 0.15] },
     init: meterState,
     elements: (d, s, n) => [Z('R', n('+'), n('-'), s.burnt ? OPEN : d.ranges[s.range].r)],
-    dial: (d, s) => ({ ...d.ranges[s.range], lc: d.ranges[s.range].fs / d.ranges[s.range].div, unit: 'A' }),
+    dial: (d, s) => ({ ...d.ranges[s.range], lc: lcOfRange(d.ranges[s.range]), unit: d.unit ?? 'A' }),
     quantity: (d, c) => c.cur('R'),
     advance: meterAdvance(5),
   },
@@ -108,9 +134,80 @@ export const KINDS = {
     posts: { '+': [-0.13, 0.06, 0.15], '-': [0.13, 0.06, 0.15] },
     init: meterState,
     elements: (d, s, n) => [Z('R', n('+'), n('-'), s.burnt ? OPEN : d.rPerV * d.ranges[s.range].fs)],
-    dial: (d, s) => ({ ...d.ranges[s.range], lc: d.ranges[s.range].fs / d.ranges[s.range].div, unit: 'V' }),
+    dial: (d, s) => ({ ...d.ranges[s.range], lc: lcOfRange(d.ranges[s.range]), unit: 'V' }),
     quantity: (d, c) => c.volt('+') - c.volt('-'),
     advance: meterAdvance(8),
+  },
+
+  /** A dry cell: an EMF behind an internal resistance; heavy drain runs it down (the polarisation of a Leclanché cell). */
+  cell: {
+    terms: { '+': 'positive terminal (brass cap)', '-': 'negative terminal (zinc case)' },
+    posts: { '+': [-0.12, 0.3, 0.0], '-': [0.12, 0.3, 0.0] },
+    init: () => ({ used: 0 }),
+    elements: (d, s, n) => [{ tag: 'E', type: 'V', a: n('~e'), b: n('-'), e: d.e * (1 - 0.3 * Math.min(1, s.used / d.Q) ** 1.5) }, Z('r', n('~e'), n('+'), d.r)],
+    advance: (d, s, c) => ({ ...s, used: s.used + Math.abs(c.cur('E')) * c.dt }),
+  },
+
+  /** A plug-type resistance box: a plug that is IN short-circuits its coil, so the box is the sum of the coils whose plugs are OUT (each coil a little off its marking). */
+  resbox: {
+    terms: { A: 'terminal A', B: 'terminal B' },
+    posts: { A: [-0.62, 0.1, 0.2], B: [0.62, 0.1, 0.2] },
+    init: (d) => ({ plugs: d.coils.map(() => true), warned: false }),
+    elements: (d, s, n) => [Z('R', n('A'), n('B'), boxR(d, s.plugs))],
+    advance(d, s, c) {
+      const I = Math.abs(c.cur('R'));
+      if (I > d.rating && !s.warned) { c.event(`overload-${d.id}`, `The coils of the ${d.name.toLowerCase()} are carrying ${I.toFixed(2)} A: more than their rating. They would heat, and their resistance would drift. Use a larger resistance in the box, or a smaller supply.`, {}); return { ...s, warned: true }; }
+      return s;
+    },
+  },
+
+  /** A resistance coil on a small board: a fixed resistance, the unknown of the experiment. */
+  coil: {
+    terms: { A: 'terminal A', B: 'terminal B' },
+    posts: { A: [-0.2, 0.1, 0.14], B: [0.2, 0.1, 0.14] },
+    init: () => ({}),
+    elements: (d, s, n) => [Z('R', n('A'), n('B'), d.R)],
+  },
+
+  /**
+   * A centre-zero moving-coil galvanometer: `Rg` ohms and `perDiv` amperes per division, the needle at the middle of the scale. A high protective resistance (`prot`) can be
+   * left in series with the coil — it keeps a wrong setting from burning the coil, and makes the needle that much less sensitive.
+   */
+  galvo: {
+    terms: { '+': 'terminal (red): the needle goes to the right for current entering here', '-': 'terminal (black)' },
+    posts: { '+': [-0.13, 0.06, 0.15], '-': [0.13, 0.06, 0.15] },
+    init: (d, rng) => ({ ...meterState(d, rng), prot: d.prot > 0 }),
+    elements: (d, s, n) => [Z('R', n('+'), n('-'), s.burnt ? OPEN : d.Rg + (s.prot ? d.prot : 0))],
+    dial: (d) => ({ ...d.ranges[0], lc: lcOfRange(d.ranges[0]), unit: 'div', centre: Boolean(d.ranges[0].centre) }),
+    quantity: (d, c) => c.cur('R') / d.perDiv,
+    advance: meterAdvance(15),
+  },
+
+  /**
+   * A metre bridge: a metre of wire between two copper strips, a middle strip with three posts, and a jockey that touches the wire where the student puts it. The wire is
+   * not quite uniform (a little unevenness, and a step where it has been scraped), the strips and clamps add a little resistance at each end (the end corrections),
+   * and the jockey, when it is pressed, has a contact resistance of its own. x is where the jockey stands as a fraction of the wire; `scars` are the places it has been dragged while pressed.
+   */
+  bridge: {
+    terms: {
+      L1: 'left strip, outer post (for the cell)', L2: 'left strip, gap post', M1: 'middle strip, left-gap post', M2: 'middle strip, centre post (for the galvanometer)',
+      M3: 'middle strip, right-gap post', R1: 'right strip, gap post', R2: 'right strip, outer post (for the cell)', J: 'the jockey',
+    },
+    posts: (d) => { const h = d.span / 2; return { L1: [-h - 0.06, 0.1, -0.23], L2: [-h + 0.2, 0.1, -0.23], M1: [-0.2, 0.1, -0.23], M2: [0, 0.1, -0.23], M3: [0.2, 0.1, -0.23], R1: [h - 0.2, 0.1, -0.23], R2: [h + 0.06, 0.1, -0.23], J: [h + 0.06, 0.1, 0.27] }; },
+    init: (d) => ({ x: 0.5, down: false, scars: [], T: AMBIENT_C, drag: 0 }),
+    elements(d, s, n) {
+      const F = bridgeF(d, s.x, s.scars); const Rw = d.Rw * (1 + d.alpha * (s.T - 20));
+      return [
+        Z('sL', n('L1'), n('L2'), 0.002), Z('sM1', n('M1'), n('M2'), 0.002), Z('sM2', n('M2'), n('M3'), 0.002), Z('sR', n('R1'), n('R2'), 0.002),
+        Z('eL', n('L2'), n('~l'), d.endL), Z('wA', n('~l'), n('~j'), Rw * F), Z('wB', n('~j'), n('~r'), Rw * (1 - F)), Z('eR', n('~r'), n('R1'), d.endR),
+        s.down ? Z('jockey', n('~j'), n('J'), d.contact ?? 0.15) : Z('lifted', n('~j'), n('J'), OPEN),
+      ];
+    },
+    advance(d, s, c) {
+      const I = Math.abs(c.cur('wA')); const Rw = d.Rw * (1 + d.alpha * (s.T - 20)); const P = I * I * Rw;
+      if (I > d.rating) c.event(`overload-${d.id}`, `The bridge wire is carrying ${I.toFixed(2)} A and is getting hot: its resistance is rising. Use a smaller voltage, or a larger resistance from the box.`, {});
+      return { ...s, T: heatWire({ d: d.d, L: d.L, h: d.h, eps: d.eps, rhoM: d.rhoM, cp: d.cp }, P, s.T, c.dt) };
+    },
   },
 
   /** A wire stretched between two clamps on a board: ρ(T) L / A, warming with the current through it. */
@@ -121,13 +218,7 @@ export const KINDS = {
     elements: (d, s, n) => [Z('W', n('A'), n('B'), wireR(d.wires[s.which], s.T))],
     advance(d, s, c) {
       const w = d.wires[s.which]; const I = c.cur('W'); const P = I * I * wireR(w, s.T);
-      const surface = Math.PI * w.d * w.L; const q = P / surface;                // W per m² of the wire's skin
-      /* The wire settles where what it loses equals what it is given: h (T − T₀), and, if it is oxidised enough to radiate (w.eps), ε σ (T⁴ − T₀⁴) as well. */
-      let Tss = AMBIENT_C + q / w.h; const eps = w.eps ?? 0;
-      if (eps) for (let k = 0; k < 8; k += 1) { const Tk = Tss + 273.15; Tss -= (w.h * (Tss - AMBIENT_C) + eps * SIGMA * (Tk ** 4 - (AMBIENT_C + 273.15) ** 4) - q) / (w.h + 4 * eps * SIGMA * Tk ** 3); }
-      const hEff = Tss - AMBIENT_C > 1e-9 ? q / (Tss - AMBIENT_C) : w.h;
-      const tau = (w.rhoM * w.cp * w.d) / (4 * hEff);                        // a long thin wire: c m / (h S), with m / S = ρ_m d / 4
-      return { ...s, T: Tss + (s.T - Tss) * Math.exp(-c.dt / tau), P };
+      return { ...s, T: heatWire(w, P, s.T, c.dt), P };
     },
   },
 };

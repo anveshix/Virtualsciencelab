@@ -54,3 +54,12 @@ export function ticksOf(n, labelEvery, labelOf) {
 /** The needle's angle in the picture, in degrees from the vertical: the scale sweeps from −SWEEP/2 at zero to +SWEEP/2 at full scale. */
 export const SWEEP = 84;
 export const angleOf = (div, n) => (div / n - 0.5) * SWEEP;
+
+/** What one division is worth on a range. A centre-zero scale has `div` divisions in all, `div / 2` either side of the zero, and `fs` is the reading at the end of either arm. */
+export const lcOfRange = (r) => r.fs / (r.centre ? r.div / 2 : r.div);
+/** The label of a division on a scale (or null if it carries none): every tenth division from the left end, or from the centre for a centre-zero scale. */
+export function markLabel(r, m) {
+  const dev = r.centre ? m - r.div / 2 : m; if (dev % 10 !== 0) return null;
+  const lc = lcOfRange(r); const dp = lc >= 1 ? 0 : lc >= 0.1 ? 1 : 2;
+  return (Math.abs(dev) * lc).toFixed(dp);
+}

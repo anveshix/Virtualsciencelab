@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { solve, diodeIG, mag, phaseDeg, GMIN } from './mna.js';
 import { mulberry32 } from '../numerics.js';
 import { createCircuitBench } from './createCircuitBench.js';
-import { KINDS, LEAD_R, wireR, allTerminals, postWorld } from './parts.js';
+import { KINDS, LEAD_R, wireR, allTerminals, postWorld, boxR, bridgeF } from './parts.js';
 import { needleStep, readNeedle, EYES, PARALLAX_DIV } from './meters.js';
 
 const ok = [];
@@ -243,6 +243,74 @@ function useRows(S, b) { b.useStore.setState({ rows: ['kept'] }); S(); }
   assert.ok(KINDS.ammeter.dial(DEFS[3], { range: 1 }).lc === 0.05);
   ok.push('determinism: the same seed gives the same needles and the same reading; a different seed gives different zero errors and gains');
 }
+
+/* ── 12 · The bridge kit: a metre bridge, a plug box, a centre-zero galvanometer, a cell ───────────────────────────────────────────────── */
+{
+  const bridgeBench = (over = {}) => {
+    const defs = [
+      { id: 'bat', kind: 'eliminator', name: 'Eliminator', at: [0, 0], volts: [2, 4, 6], r: 0.6, fuse: 20 },
+      { id: 'key', kind: 'plugkey', name: 'Key', at: [0, 0], contact: 0 },
+      { id: 'box', kind: 'resbox', name: 'Box', at: [0, 0], coils: [1, 2, 2, 5, 10, 20, 20, 50], rating: 5, err: [0, 0, 0, 0, 0, 0, 0, 0], dirty: [0, 0, 0, 0, 0, 0, 0, 0], ...over.box },
+      { id: 'br', kind: 'bridge', name: 'Bridge', at: [0, 0], span: 1.2, upm: 1.2, Rw: 3.2, endL: 0, endR: 0, contact: 0, uneven: 0, alpha: 1e-5, d: 0.44e-3, L: 1, h: 15, eps: 0.3, rhoM: 8900, cp: 390, rating: 5, scaleZero: 0, ...over.br },
+      { id: 'g', kind: 'galvo', name: 'Galvanometer', at: [0, 0], Rg: 60, perDiv: 100e-6, prot: 500, ranges: [{ div: 60, fs: 30, centre: true }], zero: 0, gain: 1, ...over.g },
+      { id: 'x', kind: 'coil', name: 'Coil', at: [0, 0], R: 6, ...over.x },
+    ];
+    const b = createCircuitBench({ code: 'v', seed: 9, defs, register: false });
+    const S = b.useStore; const get = () => S.getState();
+    for (const [a, c] of [['bat.+', 'key.1'], ['key.2', 'br.L1'], ['br.R2', 'bat.-'], ['box.A', 'br.L2'], ['box.B', 'br.M1'], ['x.A', 'br.M3'], ['x.B', 'br.R1'], ['g.+', 'br.M2'], ['g.-', 'br.J']]) get().connect(a, c);
+    get().setPart('key', { closed: true }); get().setPart('g', { prot: false }); get().setPart('br', { down: true });
+    const ig = (x) => { get().setPart('br', { x: x / 100 }); return get().sol.cur['g:R']; };
+    const nullAt = () => { let lo = 1; let hi = 99; for (let i = 0; i < 60; i += 1) { const m = (lo + hi) / 2; if (ig(m) > 0) hi = m; else lo = m; } return (lo + hi) / 2; };
+    return { get, S, ig, nullAt };
+  };
+  const plugsFor = (R, get) => { const out = [[50, 7], [20, 6], [20, 5], [10, 4], [5, 3], [2, 2], [2, 1], [1, 0]]; let left = R; const plugs = [true, true, true, true, true, true, true, true]; for (const [c, k] of out) if (c <= left + 1e-9) { plugs[k] = false; left -= c; } get().setPart('box', { plugs }); };
+
+  /* the null is at R / (R + S), to the resistance of the leads and of the box's own terminals */
+  const A = bridgeBench(); plugsFor(6, A.get);
+  const Reff = 6 + 0.01 + 8 * 0.002 - 0.002 * 2 + 2 * LEAD_R; const Seff = 6 + 2 * LEAD_R;
+  const want = (100 * Reff) / (Reff + Seff);
+  near(A.nullAt(), want, 0.03, 'the null of an ideal bridge is at 100 R / (R + S), with the leads and the box’s own few milliohms in R and S');
+  /* a null method: nothing about the cell or the galvanometer moves it */
+  const x2 = A.nullAt(); A.get().setPart('bat', { k: 2 }); const x6 = A.nullAt(); A.get().setPart('g', { prot: true }); const xp = A.nullAt();
+  near(x6, x2, 0.01, 'the null does not depend on the cell’s e.m.f. (2 V and 6 V)'); near(xp, x2, 0.01, 'nor on a protective resistance in series with the galvanometer');
+  const G = bridgeBench({ g: { Rg: 600 } }); plugsFor(6, G.get); near(G.nullAt(), x2, 0.01, 'nor on the galvanometer’s own resistance (60 Ω against 600 Ω)');
+  /* but the sensitivity does depend on them */
+  A.get().setPart('bat', { k: 0 }); A.get().setPart('g', { prot: false }); const i1 = Math.abs(A.ig(x2 + 1)); A.get().setPart('g', { prot: true }); const i2 = Math.abs(A.ig(x2 + 1));
+  assert.ok(i1 > 5 * i2, `the protective resistance cuts the current for a centimetre off balance (${(i1 * 1e3).toFixed(2)} mA → ${(i2 * 1e3).toFixed(3)} mA)`);
+  /* a lifted jockey passes nothing */
+  A.get().setPart('br', { down: false }); assert.ok(Math.abs(A.get().sol.cur['g:R']) < 1e-9, 'a lifted jockey passes no current to the galvanometer'); A.get().setPart('br', { down: true });
+  /* the end resistances shift the null as the theory says, and interchanging takes them out */
+  const alpha = 0.04 / (3.2 / 100); const beta = 0.02 / (3.2 / 100);
+  const E = bridgeBench({ br: { endL: 0.04, endR: 0.02 } }); plugsFor(6, E.get); const l1 = E.nullAt();
+  const rho1 = Reff / Seff; near(l1, (100 * rho1 + rho1 * beta - alpha) / (1 + rho1), 0.04, `end resistances of 0.04 Ω and 0.02 Ω (${alpha.toFixed(2)} cm and ${beta.toFixed(2)} cm of wire) move the null to (100ρ + ρβ − α)/(1 + ρ)`);
+  /* interchange: the box on the right, the coil on the left */
+  const F = bridgeBench({ br: { endL: 0.04, endR: 0.02 } }); F.get().clearLeads();
+  for (const [a, c] of [['bat.+', 'key.1'], ['key.2', 'br.L1'], ['br.R2', 'bat.-'], ['box.A', 'br.M3'], ['box.B', 'br.R1'], ['x.A', 'br.L2'], ['x.B', 'br.M1'], ['g.+', 'br.M2'], ['g.-', 'br.J']]) F.get().connect(a, c);
+  F.get().setPart('key', { closed: true }); F.get().setPart('g', { prot: false }); F.get().setPart('br', { down: true }); plugsFor(6, F.get);
+  const l2 = F.nullAt(); const mean = (l1 + (100 - l2)) / 2; near(mean, (100 * rho1) / (1 + rho1), 0.05, `with R ≈ S the mean of l and 100 − l′ after interchange is the ideal null (${l1.toFixed(2)}, ${(100 - l2).toFixed(2)} → ${mean.toFixed(2)})`);
+  /* the plug box */
+  const B = bridgeBench({ box: { err: [0.005, -0.004, 0.003, 0.006, -0.005, 0.004, -0.003, 0.002], dirty: [0, 0, 0, 0, 0.06, 0, 0, 0] } });
+  B.get().setPart('box', { plugs: [true, true, true, true, true, true, true, true] }); const Rin = boxR(B.get().defs?.[2] ?? { coils: [1, 2, 2, 5, 10, 20, 20, 50], err: [0.005, -0.004, 0.003, 0.006, -0.005, 0.004, -0.003, 0.002], dirty: [0, 0, 0, 0, 0.06, 0, 0, 0] }, [true, true, true, true, true, true, true, true]);
+  near(Rin, 0.01 + 8 * 0.002 + 0.06, 1e-9, 'with every plug in the box is a few milliohms (and a dirty plug adds its own contact resistance)');
+  const Rout = boxR({ coils: [1, 2, 2, 5, 10, 20, 20, 50], err: [0.005, -0.004, 0.003, 0.006, -0.005, 0.004, -0.003, 0.002], dirty: [0, 0, 0, 0, 0, 0, 0, 0] }, [false, true, true, false, true, true, true, true]);
+  near(Rout, 0.01 + 6 * 0.002 + 1 * 1.005 + 5 * 1.006, 1e-9, 'a coil is in the circuit when its plug is out, each a little off its marking');
+  assert.ok(Math.abs(bridgeF({ uneven: 0.004 }, 0) - 0) < 1e-12 && Math.abs(bridgeF({ uneven: 0.004 }, 1) - 1) < 1e-12, 'the wire’s unevenness never moves its ends');
+  const stepped = [0.2, 0.4, 0.6, 0.8].map((x) => bridgeF({ uneven: 0 }, x, [{ x: 0.5, k: 0.01 }]));
+  assert.ok(stepped[2] - stepped[1] > 0.2 && stepped[1] < 0.4 && stepped[2] > 0.6 - 1e-9, 'a scraped place is a step in the wire’s resistance: the resistance per centimetre is no longer uniform');
+  /* the centre-zero needle: no current is the middle of the scale, and ± currents give ± deflections */
+  A.get().setPart('g', { prot: false }); A.get().setPart('br', { x: nullOf(A) / 100 }); A.get().advance(6);
+  near(A.get().p.g.theta, 30, 0.35, 'a centre-zero needle rests at the middle of its 60 divisions with no current'); 
+  const lo5 = A.ig(x2 - 3); A.get().advance(6); const left = A.get().p.g.theta - 30; const hi5 = A.ig(x2 + 3); A.get().advance(6); const right = A.get().p.g.theta - 30;
+  assert.ok(lo5 * hi5 < 0 && left * right < 0 && Math.abs(Math.abs(left) - Math.abs(right)) < 0.12 * Math.abs(left), `a jockey 3 cm either side of the null: the needle goes ${left.toFixed(1)} and +${right.toFixed(1)} divisions`);
+  assert.ok(KINDS.galvo.dial({ ranges: [{ div: 60, fs: 30, centre: true }] }).lc === 1, 'a centre-zero scale of 60 divisions with 30 an arm is worth one unit a division');
+  /* a cell runs down with use */
+  const C = createCircuitBench({ code: 'c', seed: 2, register: false, defs: [{ id: 'c', kind: 'cell', name: 'Cell', at: [0, 0], e: 2, r: 0.2, Q: 600 }, { id: 'key', kind: 'plugkey', name: 'Key', at: [0, 0], contact: 0 }, { id: 'x', kind: 'coil', name: 'Coil', at: [0, 0], R: 2 }] });
+  const cg = () => C.useStore.getState(); for (const [a, b] of [['c.+', 'key.1'], ['key.2', 'x.A'], ['x.B', 'c.-']]) cg().connect(a, b);
+  cg().setPart('key', { closed: true }); const I0 = cg().sol.cur['x:R']; cg().advance(600); const I1 = cg().sol.cur['x:R'];
+  near(I0, 2 / (2.2 + 3 * LEAD_R), 0.002, 'a cell of 2 V and 0.2 Ω into 2 Ω through three leads gives E/(R + r + leads)'); assert.ok(I1 < 0.9 * I0 && cg().p.c.used > 400, `a cell that has given ${cg().p.c.used.toFixed(0)} C is polarised: the current falls from ${I0.toFixed(3)} to ${I1.toFixed(3)} A`);
+  ok.push(`the bridge kit: the null is at 100R/(R + S) with the leads counted and does not move with the e.m.f. (2 V, 6 V), the galvanometer (60 Ω, 600 Ω) or the protective resistance, which only cuts the sensitivity ${(i1 / i2).toFixed(0)}-fold; end resistances shift it as (100ρ + ρβ − α)/(1 + ρ) and interchanging takes them out; a plug box is the coils whose plugs are out, each a little off; a scrape is a step in the wire; a centre-zero needle goes ± for ± current; a cell polarises`);
+}
+function nullOf(A) { return A.nullAt(); }
 
 console.log('\ncircuit kit VERIFIED\n');
 ok.forEach((line, i) => console.log(` ${String(i + 1).padStart(2)}. ${line}`));

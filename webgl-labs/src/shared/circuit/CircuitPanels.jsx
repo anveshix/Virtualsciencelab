@@ -5,7 +5,7 @@
 import { useMemo } from 'react';
 import { GLASS } from '../ui/kit.jsx';
 import { KINDS, termShort } from './parts.js';
-import { SWEEP, EYES, PARALLAX_DIV, angleOf } from './meters.js';
+import { SWEEP, EYES, PARALLAX_DIV, angleOf, lcOfRange, markLabel } from './meters.js';
 
 const INK = '#cbd5e1'; const DIM = '#64748b';
 const CX = 200; const CY = 236; const RINGS = [186, 140];                      // the pivot of the needle and the radii of the scales, in the lens
@@ -18,19 +18,19 @@ export function makeDial(useStore, defs, id) {
   const d = defs.find((x) => x.id === id);
   const unit = KINDS[d.kind].dial(d, { range: 0 }).unit;
   const face = d.ranges.map((r, k) => {
-    const lc = r.fs / r.div; const dp = lc >= 1 ? 0 : lc >= 0.1 ? 1 : 2; const marks = [];
+    const marks = [];
     for (let m = 0; m <= r.div; m += 1) {
-      const a = angleOf(m, r.div); const long = m % 10 === 0; const mid = m % 5 === 0; const len = long ? 15 : mid ? 11 : 7; const R = RINGS[k] ?? RINGS[1];
+      const a = angleOf(m, r.div); const label = markLabel(r, m); const long = label !== null; const mid = (r.centre ? m - r.div / 2 : m) % 5 === 0; const len = long ? 15 : mid ? 11 : 7; const R = RINGS[k] ?? RINGS[1];
       const [x1, y1] = pt(R - len, a); const [x2, y2] = pt(R, a); const [lx, ly] = pt(R - 26, a);
       marks.push(<line key={`${k}-${m}`} data-div={m} data-range={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#1b1b1b" strokeWidth={long ? 2.1 : 1.2} />);
-      if (long) marks.push(<text key={`l${k}-${m}`} x={lx} y={ly + 4} fontSize={k === 0 ? 13 : 11} fontWeight={600} textAnchor="middle" fill="#1b1b1b">{fmt(m * lc, dp)}</text>);
+      if (long) marks.push(<text key={`l${k}-${m}`} x={lx} y={ly + 4} fontSize={k === 0 ? 13 : 11} fontWeight={600} textAnchor="middle" fill="#1b1b1b">{label}</text>);
     }
     return marks;
   });
   return function Dial() {
     const theta = useStore((s) => Math.round(s.p[id].theta * 50) / 50);
     const range = useStore((s) => s.p[id].range); const eye = useStore((s) => s.eye); const burnt = useStore((s) => s.p[id].burnt);
-    const n = d.ranges[range].div; const lc = d.ranges[range].fs / n;
+    const n = d.ranges[range].div; const lc = lcOfRange(d.ranges[range]); const centre = Boolean(d.ranges[range].centre);
     const apparent = theta + (EYES[eye] ?? 0) * PARALLAX_DIV;
     const tip = pt(RINGS[0] + 8, angleOf(apparent, n)); const bl = pt(4, angleOf(apparent, n) + 90); const br = pt(4, angleOf(apparent, n) - 90);
     const image = pt(RINGS[0] - 18, angleOf(theta, n)); const image2 = pt(RINGS[0] - 5, angleOf(theta, n));
@@ -39,7 +39,7 @@ export function makeDial(useStore, defs, id) {
       <div className={`${GLASS} mb-3 p-3`}>
         <div className="mb-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
           <span>{d.name}</span>
-          <span className={burnt ? 'text-rose-300' : 'text-slate-400'}>{burnt ? 'burnt out' : `range 0–${d.ranges[range].fs} ${unit}`}</span>
+          <span className={burnt ? 'text-rose-300' : 'text-slate-400'}>{burnt ? 'burnt out' : centre ? `${d.ranges[range].fs}–0–${d.ranges[range].fs} ${unit}` : `range 0–${d.ranges[range].fs} ${unit}`}</span>
         </div>
         <svg viewBox="0 0 400 252" className="w-full rounded-xl border border-white/5 bg-black/40" role="img" aria-label={`${d.name} dial`} data-probe={`dial-${id}`} data-pointer-theta={theta.toFixed(2)}>
           <path d={`M ${pt(RINGS[0] + 20, -SWEEP / 2 - 8).join(' ')} A ${RINGS[0] + 20} ${RINGS[0] + 20} 0 0 1 ${pt(RINGS[0] + 20, SWEEP / 2 + 8).join(' ')} L ${CX} ${CY} Z`} fill="#efe9d6" />
@@ -53,7 +53,7 @@ export function makeDial(useStore, defs, id) {
           <line x1={image[0]} y1={image[1]} x2={image2[0]} y2={image2[1]} stroke="#7c1d1d" strokeWidth={2} opacity={0.55} />
           <polygon data-pointer="tip" points={`${tip[0]},${tip[1]} ${bl[0]},${bl[1]} ${br[0]},${br[1]}`} fill={burnt ? '#6b7280' : '#b91c1c'} />
           <circle cx={CX} cy={CY} r={7} fill="#111827" />
-          <desc>{`${d.name} needle at ${fmt(Math.round(apparent * 20) / 20, 2)} divisions of ${n} as seen from your position, scale ${d.ranges[range].fs} ${unit}, eye ${eye}`}</desc>
+          <desc>{`${d.name} needle at ${fmt(Math.round(apparent * 20) / 20, 2)} divisions of ${n} as seen from your position, scale ${d.ranges[range].fs} ${unit}, eye ${eye}${centre ? ', centre zero' : ''}`}</desc>
         </svg>
         <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
           <span>{n} divisions · {fmt(lc, lc >= 0.1 ? 2 : 3)} {unit} each</span>

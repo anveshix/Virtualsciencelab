@@ -2,24 +2,21 @@
  * dial.js — the face of a moving-coil meter, drawn once as marks (pure data) and used twice: painted on a canvas for the meter on the bench, and drawn as
  * SVG for the lens in the panel. One scale per range, the outermost for range 0; every mark carries the division it stands for.
  */
-import { SWEEP } from './meters.js';
+import { SWEEP, lcOfRange, markLabel } from './meters.js';
 
 export const FACE = { w: 512, h: 320, px: 256, py: 296 };            // the canvas, and where the needle's pivot stands in it
 const RINGS = [226, 178];                                           // the radius of the scale of range 0 and of range 1, in canvas pixels
 
-/** How many decimals a label of this scale needs. */
-const places = (lc, every) => { const step = lc * every; return step >= 1 ? 0 : step >= 0.1 ? 1 : 2; };
-
-/** The marks of one range's scale on the face, in canvas pixels. */
+/** The marks of one range's scale on the face, in canvas pixels. A centre-zero scale is labelled from its middle outward. */
 export function scaleMarks(range, ring, unit) {
-  const marks = []; const every = range.div <= 30 ? 10 : 10; const lc = range.fs / range.div;
-  const dp = places(lc, every);
+  const marks = [];
   for (let d = 0; d <= range.div; d += 1) {
     const a = ((d / range.div - 0.5) * SWEEP * Math.PI) / 180;
-    const long = d % every === 0; const mid = d % (every / 2) === 0;
+    const label = markLabel(range, d); const dev = range.centre ? d - range.div / 2 : d;
+    const long = label !== null; const mid = dev % 5 === 0;
     const len = long ? 26 : mid ? 18 : 11;
     const x = (r) => FACE.px + r * Math.sin(a); const y = (r) => FACE.py - r * Math.cos(a);
-    marks.push({ d, long, x1: x(ring - len), y1: y(ring - len), x2: x(ring), y2: y(ring), lx: x(ring - 44), ly: y(ring - 44), label: long ? (d * lc).toFixed(dp) : null, a });
+    marks.push({ d, long, x1: x(ring - len), y1: y(ring - len), x2: x(ring), y2: y(ring), lx: x(ring - 44), ly: y(ring - 44), label, a });
   }
   return { marks, unit, ring, range };
 }
@@ -38,7 +35,7 @@ export function paintFace(g, def, unit, title) {
       g.lineWidth = m.long ? 3 : 1.6; g.beginPath(); g.moveTo(m.x1, m.y1); g.lineTo(m.x2, m.y2); g.stroke();
       if (m.label) { g.font = `bold ${k === 0 ? 22 : 19}px system-ui, sans-serif`; g.fillText(m.label, m.lx, m.ly); }
     }
-    g.font = 'bold 15px system-ui, sans-serif'; g.fillText(`0–${sc.range.fs} ${unit}`, FACE.px + (k === 0 ? 150 : 110), FACE.py - (k === 0 ? 40 : 30));
+    g.font = 'bold 15px system-ui, sans-serif'; g.fillText(sc.range.centre ? `${sc.range.fs}–0–${sc.range.fs}` : `0–${sc.range.fs} ${unit}`, FACE.px + (k === 0 ? 150 : 110), FACE.py - (k === 0 ? 40 : 30));
   });
   g.font = 'bold 54px system-ui, sans-serif'; g.fillText(unit, FACE.px, FACE.py - 118);
   g.font = '15px system-ui, sans-serif'; g.fillText(title, FACE.px, FACE.h - 14);

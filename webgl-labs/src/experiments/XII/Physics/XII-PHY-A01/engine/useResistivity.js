@@ -4,9 +4,8 @@
  * only what their own notebook comes to.
  */
 import { createCircuitBench } from '../../../../../shared/circuit/createCircuitBench.js';
-import { gaussian } from '../../../../../shared/numerics.js';
-import { EYES, PARALLAX_DIV } from '../../../../../shared/circuit/meters.js';
-import { DEFS, AM, VM, WIRES, CFG, GAUGE, GAUGE_ZERO_MM, CLAMP_MM, L_TRUE, EMPTY_ANALYSIS, analyse, gaugeView } from './resistivity.js';
+import { WIRES, wireKitFresh, wireKitActions, wireTruth } from '../../../../../shared/circuit/wireKit.js';
+import { DEFS, AM, VM, CFG, EMPTY_ANALYSIS, analyse } from './resistivity.js';
 
 const NOTEBOOK = ['rows', 'zeroRows', 'gaugeRows', 'lengthRows', 'analysis'];
 const nb = (s) => ({ rows: s.rows, zeroRows: s.zeroRows, gaugeRows: s.gaugeRows, lengthRows: s.lengthRows });
@@ -14,16 +13,10 @@ const nb = (s) => ({ rows: s.rows, zeroRows: s.zeroRows, gaugeRows: s.gaugeRows,
 export const BENCH = createCircuitBench({
   code: CFG.code, seed: 0x5ee0a011, defs: DEFS, speed: 4, keep: NOTEBOOK,
   fresh: () => ({
-    rows: [], zeroRows: [], gaugeRows: [], lengthRows: [], analysis: EMPTY_ANALYSIS, revealed: false, clamp: 'A',
-    gauge: { opening: 0, side: -1, place: 0, angle: 0, ratchet: true, inJaws: false },
+    rows: [], zeroRows: [], analysis: EMPTY_ANALYSIS, revealed: false, ...wireKitFresh(),
   }),
   extend: ({ set, get, commit, say, rnd }) => {
     const renew = () => set((s) => ({ analysis: analyse(nb(s), s.p.w.which) }));
-    const setGauge = (patch, move = false) => set((s) => {
-      const opening = patch.opening === undefined ? s.gauge.opening : Math.min(1.5, Math.max(0, patch.opening));
-      const dir = Math.sign(opening - s.gauge.opening);
-      return { gauge: { ...s.gauge, ...patch, opening, side: patch.side ?? (move && dir !== 0 ? dir : s.gauge.side) }, acts: s.acts + 1, message: null };
-    });
     return {
       /* ── the circuit ────────────────────────────────────────────────────── */
       setWire: (which) => {
@@ -70,34 +63,7 @@ export const BENCH = createCircuitBench({
       },
       clearRows: () => { set((s) => ({ rows: [], zeroRows: [], acts: s.acts + 1, message: null })); renew(); },
 
-      /* ── the screw gauge ────────────────────────────────────────────────── */
-      setOpening: (v) => setGauge({ opening: Number(v) }, true),
-      closeJaws: () => setGauge({ opening: 0, side: -1 }),
-      setPlace: (k) => setGauge({ place: Number(k) }),
-      setAngle: (a) => setGauge({ angle: Number(a) }),
-      setRatchet: (v) => setGauge({ ratchet: v === true || v === 'on' }),
-      setInJaws: (v) => setGauge({ inJaws: v === true || v === 'wire' }),
-      readGauge: () => {
-        const s = get(); const g = s.gauge; const v = gaugeView(s.p.w.which, g, s.eye);
-        const kind = g.inJaws ? 'wire' : g.opening <= 1e-6 ? 'zero' : 'open';
-        if (kind === 'open') return say({ key: 'gauge-open', tone: 'warn', title: 'Nothing is between the jaws', detail: 'To find the zero error, close the jaws on nothing until the ratchet clicks, then read. To measure the wire, put it between them.' });
-        const note = kind === 'wire' && !v.rest.gripped ? 'jaws not touching the wire' : kind === 'wire' && !g.ratchet ? 'no ratchet' : '';
-        const row = { id: `g${s.gaugeRows.length + 1}`, kind, wire: s.p.w.which, place: g.place + 1, angle: g.angle, ratchet: g.ratchet, gripped: v.rest.gripped, psr: v.disp.psr, csr: v.disp.csr, obs: Number(v.disp.observed.toFixed(3)), note };
-        set((st) => ({ gaugeRows: [...st.gaugeRows, row], acts: st.acts + 1, message: null }));
-        return renew();
-      },
-      clearGauge: () => { set((s) => ({ gaugeRows: [], acts: s.acts + 1, message: null })); renew(); },
-
-      /* ── the board's scale ──────────────────────────────────────────────── */
-      setClamp: (c) => set((s) => ({ clamp: c, acts: s.acts + 1, message: null })),
-      readLength: () => {
-        const s = get(); const c = s.clamp;
-        const raw = CLAMP_MM[c] + (EYES[s.eye] ?? 0) * PARALLAX_DIV + 0.2 * gaussian(rnd);
-        const row = { id: `l${s.lengthRows.length + 1}`, clamp: c, mm: Math.round(raw * 2) / 2 };
-        set((st) => ({ lengthRows: [...st.lengthRows, row], acts: st.acts + 1, message: null }));
-        renew();
-      },
-      clearLengths: () => { set((s) => ({ lengthRows: [], acts: s.acts + 1, message: null })); renew(); },
+      ...wireKitActions({ set, get, say, rnd }, { which: (st) => st.p.w.which, renew }),
 
       /* ── the end ───────────────────────────────────────────────────────── */
       reveal: () => {
@@ -107,11 +73,8 @@ export const BENCH = createCircuitBench({
       },
       /** What the bench really is. Never shown until `reveal`; the verifier and the results panel read it. */
       truth: () => {
-        const s = get(); const w = WIRES[s.p.w.which]; const A = (Math.PI * w.d * w.d) / 4;
-        return {
-          rho: w.rho, d: w.d * 1000, L: L_TRUE * 1000, R20: (w.rho * L_TRUE) / A, alpha: w.alpha, zeroGauge: GAUGE_ZERO_MM,
-          zeroA: s.p.am.zero, zeroV: s.p.vm.zero, gainA: s.p.am.gain, gainV: s.p.vm.gain, T: s.p.w.T,
-        };
+        const s = get(); const w = s.p.w.which;
+        return { ...wireTruth(w), zeroA: s.p.am.zero, zeroV: s.p.vm.zero, gainA: s.p.am.gain, gainV: s.p.vm.gain, T: s.p.w.T };
       },
       clearNotebook: () => { set((s) => ({ rows: [], zeroRows: [], gaugeRows: [], lengthRows: [], revealed: false, acts: s.acts + 1, message: null })); renew(); },
     };
@@ -120,4 +83,4 @@ export const BENCH = createCircuitBench({
 
 export const useResistivity = BENCH.useStore;
 export const machine = BENCH.machine;
-void GAUGE;
+void WIRES;

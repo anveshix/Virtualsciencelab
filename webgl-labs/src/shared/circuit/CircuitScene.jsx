@@ -171,7 +171,110 @@ function SpecimenView({ d, useStore }) {
   );
 }
 
-const VIEWS = { eliminator: EliminatorView, plugkey: PlugKeyView, rheostat: RheostatView, ammeter: MeterView, voltmeter: MeterView, specimen: SpecimenView };
+
+function CellView({ d, useStore }) {
+  const used = useStore((s) => s.p[d.id].used);
+  const label = useCanvas(512, 256, (g, w, h) => {
+    g.fillStyle = '#1e3a5f'; g.fillRect(0, 0, w, h); g.fillStyle = '#e5e7eb'; g.textAlign = 'center'; g.font = 'bold 44px system-ui, sans-serif'; g.fillText(d.label ?? 'ACCUMULATOR', w / 2, 96);
+    g.font = '34px system-ui, sans-serif'; g.fillStyle = '#fbbf24'; g.fillText(`${d.e} V`, w / 2, 160); g.fillStyle = '#dc2626'; g.fillText('+', w / 2 - 110, 220); g.fillStyle = '#e5e7eb'; g.fillText('−', w / 2 + 110, 220);
+  }, [d.e, d.label]);
+  return (
+    <group>
+      <mesh position={[0, 0.15, 0]}><boxGeometry args={[0.34, 0.3, 0.22]} /><meshStandardMaterial color="#27496d" roughness={0.45} /></mesh>
+      <mesh position={[0, 0.16, 0.111]}><planeGeometry args={[0.3, 0.15]} /><meshBasicMaterial map={label} toneMapped={false} /></mesh>
+      <mesh position={[0, 0.304, 0]}><boxGeometry args={[0.3, 0.012, 0.18]} /><meshStandardMaterial color="#111827" /></mesh>
+      <mesh position={[0.0, 0.3, 0.0]}><boxGeometry args={[0.02 + 0.2 * Math.min(1, used / (d.Q ?? 1)), 0.004, 0.01]} /><meshBasicMaterial color="#38bdf8" /></mesh>
+    </group>
+  );
+}
+
+function ResBoxView({ d, useStore }) {
+  const plugs = useStore((s) => s.p[d.id].plugs); const n = d.coils.length;
+  const xk = (k) => -0.5 + (k * 1.0) / (n - 1);
+  const marks = useCanvas(1024, 96, (g, w, h) => {
+    g.fillStyle = '#d6c7a1'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.textAlign = 'center'; g.font = 'bold 44px system-ui, sans-serif';
+    d.coils.forEach((c, k) => g.fillText(String(c), ((xk(k) + 0.62) / 1.24) * w, 60));
+  }, [d.coils.join()]);
+  const hit = { onPointerOver: (e) => { e.stopPropagation(); document.body.style.cursor = 'pointer'; }, onPointerOut: () => { document.body.style.cursor = ''; } };
+  return (
+    <group>
+      <mesh position={[0, 0.045, 0.02]}><boxGeometry args={[1.4, 0.09, 0.62]} /><meshStandardMaterial color="#5b3a22" roughness={0.7} /></mesh>
+      <mesh position={[0, 0.095, 0]}><boxGeometry args={[1.32, 0.012, 0.3]} /><meshStandardMaterial color="#10141c" roughness={0.45} /></mesh>
+      <mesh position={[0, 0.0955, 0.2]} rotation-x={-Math.PI / 2}><planeGeometry args={[1.24, 0.12]} /><meshBasicMaterial map={marks} toneMapped={false} /></mesh>
+      {Array.from({ length: n + 1 }, (_, k) => {
+        const left = k === 0 ? -0.6 : xk(k - 1) + 0.035; const right = k === n ? 0.6 : xk(k) - 0.035;
+        return <mesh key={`b${k}`} position={[(left + right) / 2, 0.112, 0]}><boxGeometry args={[Math.max(0.02, right - left), 0.024, 0.16]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.3} /></mesh>;
+      })}
+      {d.coils.map((c, k) => {
+        const inn = plugs[k];
+        return (
+          <group key={k} position={[xk(k), 0, 0]}>
+            <group position={inn ? [0, 0.135, 0] : [0, 0.126, 0.38]} rotation-x={inn ? 0 : Math.PI / 2}>
+              <mesh><cylinderGeometry args={[0.03, 0.022, 0.07, 14]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.28} /></mesh>
+              <mesh position={[0, 0.06, 0]}><cylinderGeometry args={[0.038, 0.038, 0.05, 14]} /><meshStandardMaterial color="#111827" roughness={0.5} /></mesh>
+            </group>
+            <mesh position={[0, 0.14, 0]} onClick={(e) => { e.stopPropagation(); useStore.getState().togglePlug(d.id, k); }} {...hit}><boxGeometry args={[0.12, 0.12, 0.2]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+function CoilView({ d }) {
+  const wind = useCanvas(256, 32, (g, w, h) => { g.fillStyle = d.colour ?? '#b86a3a'; g.fillRect(0, 0, w, h); g.fillStyle = '#2a1d16'; for (let x = 0; x < w; x += 5) g.fillRect(x, 0, 2.6, h); });
+  const tag = useCanvas(256, 96, (g, w, h) => { g.fillStyle = '#e5e7eb'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.font = 'bold 52px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(d.tag ?? d.name, w / 2, 66); }, [d.tag, d.name]);
+  return (
+    <group>
+      <mesh position={[0, 0.03, 0]}><boxGeometry args={[0.62, 0.06, 0.34]} /><meshStandardMaterial color="#6b4a2b" roughness={0.75} /></mesh>
+      <mesh position={[0, 0.14, -0.02]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.075, 0.075, 0.36, 28]} /><meshStandardMaterial map={wind} roughness={0.55} /></mesh>
+      <mesh position={[0, 0.062, 0.145]} rotation-x={-Math.PI / 2}><planeGeometry args={[0.22, 0.07]} /><meshBasicMaterial map={tag} toneMapped={false} /></mesh>
+    </group>
+  );
+}
+
+function BridgeView({ d, useStore }) {
+  const jock = useRef(); const h = d.span / 2; const BW = d.span + 0.46;
+  const board = useCanvas(2432, 96, (g, wd, ht) => {
+    g.fillStyle = '#d9c9a4'; g.fillRect(0, 0, wd, ht); g.fillStyle = '#1a1a1a'; g.strokeStyle = '#1a1a1a'; g.textAlign = 'center'; g.font = 'bold 22px system-ui, sans-serif';
+    const px = (cm) => wd / 2 + ((cm - (50 + (d.scaleZero ?? 0))) / 100) * d.span * (wd / BW);
+    for (let mm = 0; mm <= 1000; mm += 1) {
+      const x = px(mm / 10); const tenth = mm % 10 === 0; const half = mm % 5 === 0;
+      g.lineWidth = tenth ? 2 : half ? 1.5 : 0.9; g.beginPath(); g.moveTo(x, 4); g.lineTo(x, tenth ? 34 : half ? 26 : 16); g.stroke();
+      if (mm % 50 === 0) g.fillText(String(mm / 10), x, 62);
+    }
+    g.font = '16px system-ui, sans-serif'; g.fillText('cm', px(50), 88);
+  }, [d.span, d.scaleZero]);
+  const hot = useRef();
+  useFrame(() => {
+    const ps = useStore.getState().p[d.id];
+    if (jock.current) { const tx = -h + ps.x * d.span; jock.current.position.x += (tx - jock.current.position.x) * 0.6; const ty = ps.down ? 0 : 0.11; jock.current.position.y += (ty - jock.current.position.y) * 0.4; }
+    if (hot.current) hot.current.emissiveIntensity = Math.min(1, Math.max(0, (ps.T - 250) / 500)) * 1.6;
+  });
+  const copper = <meshStandardMaterial color="#b87333" metalness={0.85} roughness={0.35} />;
+  return (
+    <group>
+      <mesh position={[0, 0.03, 0.0]}><boxGeometry args={[BW, 0.06, 0.82]} /><meshStandardMaterial color="#6b4a2b" roughness={0.75} /></mesh>
+      <mesh position={[0, 0.0615, 0.25]} rotation-x={-Math.PI / 2}><planeGeometry args={[BW, 0.095]} /><meshBasicMaterial map={board} toneMapped={false} /></mesh>
+      <mesh position={[-h + 0.08, 0.075, -0.23]}>{copper}<boxGeometry args={[0.4, 0.03, 0.16]} /></mesh>
+      <mesh position={[h - 0.08, 0.075, -0.23]}>{copper}<boxGeometry args={[0.4, 0.03, 0.16]} /></mesh>
+      <mesh position={[0, 0.075, -0.23]}>{copper}<boxGeometry args={[0.6, 0.03, 0.16]} /></mesh>
+      <mesh position={[-h - 0.02, 0.075, -0.07]}>{copper}<boxGeometry args={[0.08, 0.03, 0.34]} /></mesh>
+      <mesh position={[h + 0.02, 0.075, -0.07]}>{copper}<boxGeometry args={[0.08, 0.03, 0.34]} /></mesh>
+      <mesh position={[0, 0.1, 0.11]} rotation-z={Math.PI / 2}>
+        <cylinderGeometry args={[0.011, 0.011, d.span, 10]} /><meshStandardMaterial color="#c58a5a" metalness={0.85} roughness={0.35} emissive="#ff3b00" emissiveIntensity={0} ref={hot} />
+      </mesh>
+      {[-h, h].map((x) => <mesh key={x} position={[x, 0.09, 0.11]}><boxGeometry args={[0.07, 0.07, 0.07]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.3} /></mesh>)}
+      <group ref={jock} position={[0, 0.11, 0.11]}>
+        <mesh position={[0, 0.16, 0]}><boxGeometry args={[0.07, 0.22, 0.05]} /><meshStandardMaterial color="#111827" roughness={0.5} /></mesh>
+        <mesh position={[0, 0.05, 0]} rotation-z={Math.PI}><coneGeometry args={[0.02, 0.07, 4]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.25} /></mesh>
+        <mesh position={[0, 0.3, 0]}><sphereGeometry args={[0.03, 10, 8]} /><meshStandardMaterial color={BRASS} metalness={0.8} roughness={0.3} /></mesh>
+      </group>
+    </group>
+  );
+}
+
+const VIEWS = { eliminator: EliminatorView, plugkey: PlugKeyView, rheostat: RheostatView, ammeter: MeterView, voltmeter: MeterView, specimen: SpecimenView, cell: CellView, resbox: ResBoxView, coil: CoilView, galvo: MeterView, bridge: BridgeView };
 
 /* ── The leads ───────────────────────────────────────────────────────────────────────────────── */
 
@@ -202,7 +305,13 @@ function ScreenProbe({ defs }) {
       const v = new THREE.Vector3(p[0], p[1] + 0.01, p[2]).project(camera); const r = gl.domElement.getBoundingClientRect();
       return [r.left + (v.x * 0.5 + 0.5) * r.width, r.top + (-v.y * 0.5 + 0.5) * r.height];
     };
-    return () => { delete window.__circuitScreen; };
+    /* a point of a part, in the part's own frame (a plug, a knob): where it is on the page */
+    window.__circuitPoint = (id, local) => {
+      const d = defs.find((x) => x.id === id); const c = Math.cos(d.ry ?? 0); const sn = Math.sin(d.ry ?? 0); const [x, y, z] = local;
+      const v = new THREE.Vector3(d.at[0] + x * c + z * sn, y, d.at[1] - x * sn + z * c).project(camera); const r = gl.domElement.getBoundingClientRect();
+      return [r.left + (v.x * 0.5 + 0.5) * r.width, r.top + (-v.y * 0.5 + 0.5) * r.height];
+    };
+    return () => { delete window.__circuitScreen; delete window.__circuitPoint; };
   }, [camera, gl, defs]);
   return null;
 }

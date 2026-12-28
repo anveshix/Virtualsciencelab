@@ -9,7 +9,8 @@
  */
 import assert from 'node:assert/strict';
 import * as R from './robot.mjs';
-import { WIRES, GAUGE_ZERO_MM, CLAMP_MM, L_TRUE, analyse, EMPTY_ANALYSIS } from './engine/resistivity.js';
+import { WIRES, GAUGE_ZERO_MM, CLAMP_MM, L_TRUE } from '../../../../shared/circuit/wireKit.js';
+import { analyse, EMPTY_ANALYSIS } from './engine/resistivity.js';
 
 const ok = [];
 const { get } = R;

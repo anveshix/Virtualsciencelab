@@ -4,7 +4,7 @@
  * the sheet warns about are made on purpose.
  */
 import { seeDial, seeGauge, seeRuler } from './eyes.mjs';
-import { CLAMP_MM } from './engine/resistivity.js';
+import { CLAMP_MM } from '../../../../shared/circuit/wireKit.js';
 
 const STANDARD = [['bat.+', 'key.1'], ['key.2', 'rh.A'], ['rh.C', 'am.+'], ['am.-', 'w.A'], ['w.B', 'bat.-'], ['vm.+', 'w.A'], ['vm.-', 'w.B']];
 const adv = (kit, sec) => kit.eval((s, t) => s.advance(t), sec);

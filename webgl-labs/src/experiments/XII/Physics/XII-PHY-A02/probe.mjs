@@ -4,29 +4,13 @@
  * are read from the PICTURE; and the mistake the sheet warns about most — dragging the pressed jockey — is made on purpose.
  */
 import { seeDial, seeGauge, seeRuler, seeJockey } from '../../../../shared/circuit/eyes.mjs';
+import { adv, num, clickPost, wire, look, findNullByEye } from '../../../../shared/bridge/probeKit.mjs';
 import { CLAMP_MM } from '../../../../shared/circuit/wireKit.js';
 
 const CELL = [['bat.+', 'key.1'], ['key.2', 'br.L1'], ['br.R2', 'bat.-']];
 const STANDARD = [...CELL, ['box.A', 'br.L2'], ['box.B', 'br.M1'], ['w.A', 'br.M3'], ['w.B', 'br.R1'], ['g.+', 'br.M2'], ['g.-', 'br.J']];
 const SWAPPED = [...CELL, ['box.A', 'br.M3'], ['box.B', 'br.R1'], ['w.A', 'br.L2'], ['w.B', 'br.M1'], ['g.+', 'br.M2'], ['g.-', 'br.J']];
-const adv = (kit, sec) => kit.eval((s, t) => s.advance(t), sec);
-const num = (t, re) => { const m = re.exec(t ?? ''); return m ? Number(m[1]) : NaN; };
 const truth = (kit) => kit.eval((s) => s.truth());
-
-async function clickPost(kit, name) {
-  const at = await kit.page.evaluate((n) => window.__circuitScreen(n), name);
-  const hit = await kit.page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, at);
-  if (hit !== 'CANVAS') kit.check(false, `the post ${name} is drawn at (${at.map(Math.round)}) but ${hit} is on top of it`);
-  await kit.page.mouse.click(at[0], at[1]); await kit.frames(2);
-}
-async function wire(kit, leads) { for (const [a, b] of leads) { await kit.select('wire-from', a); await kit.select('wire-to', b); await kit.action('connect'); } }
-
-/** Press the jockey for an instant at `cm`, let the needle settle, and say where it is, from the picture, relative to where it rests. */
-async function look(kit, cm, rest) {
-  await kit.option('jockey-press', 'up'); await kit.slider('jockey', cm); await kit.option('jockey-press', 'down'); await adv(kit, 2.5);
-  const g = await seeDial(kit, 'g'); await kit.option('jockey-press', 'up');
-  return g - rest;
-}
 
 export default async function scenario(kit) {
   await kit.option('speed', '0');
@@ -63,11 +47,7 @@ export default async function scenario(kit) {
   const nowhere = await kit.eval((s) => s.p.g.prot);
   kit.check(nowhere === true, 'the protective resistance is in at the start (so those two looks could not hurt the coil)');
   /* bisection, as a student does it, reading the needle from the picture */
-  let lo = 5; let hi = 95; let x = 50;
-  for (let i = 0; i < 7; i += 1) { const d = await look(kit, x, rest); if (d > 0) hi = x; else lo = x; x = Math.round(((lo + hi) / 2) * 2) / 2; }
-  await kit.option('prot', 'out');
-  for (let i = 0; i < 5; i += 1) { const d = await look(kit, x, rest); if (Math.abs(d) < 0.4) break; if (d > 0) hi = x; else lo = x; x = Math.round(((lo + hi) / 2) * 2) / 2; }
-  await kit.option('jockey-press', 'up'); await kit.slider('jockey', x); await kit.option('jockey-press', 'down'); await adv(kit, 3);
+  let x = await findNullByEye(kit, rest);
   const l1 = await seeJockey(kit); const real = await kit.eval((s) => s.p.br.x * 100 + 0.1);
   kit.check(Math.abs(l1 - real) < 0.07, `the jockey's index reads ${l1.toFixed(2)} cm on the scale in the lens; it is really at ${real.toFixed(2)} (a tenth is the scale's own error)`);
   await kit.action('read-balance');
@@ -82,12 +62,8 @@ export default async function scenario(kit) {
 
   /* ── Interchange: the box on the right, the wire on the left ───────────────────────────────────── */
   await kit.action('clear-leads'); await wire(kit, SWAPPED);
-  await kit.option('key', 'closed'); await kit.option('prot', 'in');
-  lo = 5; hi = 95; x = 50;
-  for (let i = 0; i < 7; i += 1) { const d = await look(kit, x, rest); if (d > 0) hi = x; else lo = x; x = Math.round(((lo + hi) / 2) * 2) / 2; }
-  await kit.option('prot', 'out');
-  for (let i = 0; i < 5; i += 1) { const d = await look(kit, x, rest); if (Math.abs(d) < 0.4) break; if (d > 0) hi = x; else lo = x; x = Math.round(((lo + hi) / 2) * 2) / 2; }
-  await kit.option('jockey-press', 'up'); await kit.slider('jockey', x); await kit.option('jockey-press', 'down'); await adv(kit, 3);
+  await kit.option('key', 'closed');
+  x = await findNullByEye(kit, rest);
   await kit.action('read-balance');
   const row2 = await kit.eval((s) => s.rows.at(-1));
   kit.check(row2.ok && row2.gap === 'right' && row2.l > 35 && row2.l < 65, `interchanged, the row says the box is in the ${row2.gap} gap, l = ${row2.l} cm`);

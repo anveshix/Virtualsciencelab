@@ -165,8 +165,8 @@ export const KINDS = {
   coil: {
     terms: { A: 'terminal A', B: 'terminal B' },
     posts: { A: [-0.2, 0.1, 0.14], B: [0.2, 0.1, 0.14] },
-    init: () => ({}),
-    elements: (d, s, n) => [Z('R', n('A'), n('B'), d.R)],
+    init: (d) => ({ R: d.R }),
+    elements: (d, s, n) => [Z('R', n('A'), n('B'), s.R ?? d.R)],
   },
 
   /**

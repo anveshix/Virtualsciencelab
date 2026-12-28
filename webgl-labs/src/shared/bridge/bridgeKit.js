@@ -49,6 +49,7 @@ export function gapOf(leads, id) {
 export function comboBetween(leads, ids, from, to) {
   const P = pointsOf(leads); const ends = ids.map((id) => [P.find(`${id}.A`), P.find(`${id}.B`)]);
   const F = P[from]; const T = P[to]; const spans = (e) => (e[0] === F && e[1] === T) || (e[0] === T && e[1] === F);
+  if (F === T) return null;                                          // leads have joined the two strips: the gap is short-circuited, nothing stands in it
   const onF = ends.map((e) => spans(e));
   if (onF.every(Boolean)) return 'parallel';
   if (onF.filter(Boolean).length === 1 && ids.length === 2) return `only:${ids[onF.indexOf(true)]}`;
@@ -77,7 +78,8 @@ export const sOf = (gap, R, l) => (gap === 'left' ? (R * (100 - l)) / l : gap ==
 export const bridgeFresh = () => ({ rows: [], zeroRows: [], revealed: false });
 
 /**
- * `unknown(s)` says what the unknown is, now, as a label for the row ('wire', 'A', 'series'…) and the gap(s) it sits in. `renew()` is called when the notebook changes.
+ * `unknown(s)` says what the unknown is, now: `{ label, gap, note?, none?, extra? }` — the label written in the row ('wire', 'A', 'series'…), the gap it sits in (null: in none), a note
+ * for the row, what to say when it is in none, and any further fields for the row. `renew()` is called when the notebook changes.
  */
 export function bridgeActions({ set, get, commit, say, rnd }, { unknown, renew, truthOf }) {
   const nudge = (dcm) => get().setJockey(get().p.br.x * 100 + dcm);
@@ -120,18 +122,22 @@ export function bridgeActions({ set, get, commit, say, rnd }, { unknown, renew, 
       if (Math.abs(dev) > 1) notes.push(`needle ${Math.abs(dev).toFixed(1)} div ${dev > 0 ? 'right' : 'left'} of its rest`);
       if (gd.stop) notes.push('needle against a stop');
       if (!boxGap) notes.push('the box is not in a gap'); else if (u.gap && u.gap === boxGap) notes.push('both in the same gap');
+      if (!u.gap) notes.push(u.none ?? 'the unknown is not in a gap');
+      if (u.note) notes.push(u.note);
       if (ps.T > 55) notes.push('bridge wire hot');
       if (ps.drag) notes.push(`jockey dragged while pressed ${ps.drag}×: wire scraped`);
-      const ok = live && ps.down && !gd.stop && !gd.moving && Math.abs(dev) <= 1.0 && Boolean(boxGap) && (!u.gap || u.gap !== boxGap) && R > 0 && l > 0 && l < 100;
+      const ok = live && ps.down && !gd.stop && !gd.moving && Math.abs(dev) <= 1.0 && Boolean(boxGap) && Boolean(u.gap) && u.gap !== boxGap && R > 0 && l > 0 && l < 100;
       const n = s.rows.length + 1; const row = {
         id: `${n}`, n, unknown: u.label, gap: boxGap, R: Number(R.toFixed(2)), l, rest: Number(rest.toFixed(2)), g: Number(gd.div.toFixed(2)), dev, prot: s.p.g.prot, ok, note: notes.join('; '),
         S: ok ? Number(sOf(boxGap, R, l).toFixed(3)) : null, warm: ps.T > 55,
-        truth: { x: ps.x, T: ps.T, ...truthOf(s) },
+        ...(u.extra ?? {}), truth: { x: ps.x, T: ps.T, ...truthOf(s) },
       };
       set((st) => ({ rows: [...st.rows, row], acts: st.acts + 1, message: null }));
       renew();
     },
     clearRows: () => { set((s) => ({ rows: [], zeroRows: [], acts: s.acts + 1, message: null })); renew(); },
+    /** Cross out the last line of the table: a slip of the pen, a reading not trusted. */
+    dropRow: () => { set((s) => (s.rows.length ? { rows: s.rows.slice(0, -1), acts: s.acts + 1, message: null } : {})); renew(); },
     reveal: () => {
       const s = get();
       if (!s.rows.length) return say({ key: 'nothing-yet', tone: 'info', title: 'Nothing to compare yet', detail: 'Record some balance points first.' });

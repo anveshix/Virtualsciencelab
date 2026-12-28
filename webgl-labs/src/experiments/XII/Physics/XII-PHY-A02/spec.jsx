@@ -14,23 +14,12 @@ import { MetreBridgeBench } from './three/MetreBridgeBench.jsx';
 const GalvoDial = makeDial(useMetreBridge, DEFS, 'g');
 const LeadList = makeLeadList(useMetreBridge, DEFS);
 const { GaugeWindow, LengthWindow, GaugeNotebook } = makeWirePanels(useMetreBridge, (s) => s.p.w.which);
-const { ScaleWindow, BoxPanel } = makeBridgePanels(useMetreBridge);
+const { ScaleWindow, BoxPanel, Rests } = makeBridgePanels(useMetreBridge);
 const SPEEDS = [0, 1, 4, 10, 30];
 const VOLTS = BRIDGE_PARTS.bat.volts;
 const NAME = Object.fromEntries(BENCH.terminals.map((t) => [t.value, t.label.split(' — ')[0] + ' ' + t.value.split('.')[1].replace('-', '−')]));
 const stateWord = { dead: 'dead — nothing flows', live: 'live — current flows', tripped: 'tripped — something has failed' };
 const Diagram = () => <BridgeDiagram unknown="S (the wire)" />;
-
-/* ── The notebook beyond the table ────────────────────────────────────────────────────────────────── */
-function Rests() {
-  const z = useMetreBridge((s) => s.zeroRows);
-  return (
-    <div className={`${GLASS} mb-3 p-3`}>
-      <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Where the galvanometer needle rests (divisions)</div>
-      <div className="font-mono text-[12px] text-slate-200" data-probe="zero-rows">{z.length ? z.map((r) => `${r.div.toFixed(2)}${r.current ? '*' : ''}`).join('  ·  ') : <span className="text-[11px] text-slate-500">None yet. With the plug out: where does the needle stand? A null is where it comes back to that, not necessarily to the middle mark.</span>}</div>
-    </div>
-  );
-}
 
 /* ── What the notebook comes to ───────────────────────────────────────────────────────────────────── */
 const sci = (x, dp = 2) => (Number.isFinite(x) ? `${(x * 1e7).toFixed(dp)} × 10⁻⁷` : '—');
@@ -113,6 +102,7 @@ export const spec = {
       id: 'record-actions', type: 'actions', items: [
         { id: 'read-zeros', label: 'Note where the needle rests', run: 'readZeros', tone: 'ghost', title: 'With the plug out: where does the galvanometer needle stand with no current?' },
         { id: 'read-balance', label: 'Record the balance point', run: 'readBalance', tone: 'good', title: 'Writes down R from the box, l from the scale and the needle, as they stand' },
+        { id: 'drop-row', label: 'Strike out the last row', run: 'dropRow', tone: 'ghost', title: 'Crosses out the last line of the table: a slip of the pen, a reading you do not trust' },
         { id: 'reveal', label: 'Show the true values', run: 'reveal', tone: 'ghost', title: 'After your readings' },
         { id: 'reset', label: 'Fresh bench', run: 'reset', tone: 'ghost', title: 'Every lead off, every part as new; your notebook stays' },
         { id: 'clear-notebook', label: 'Clear the notebook', run: 'clearNotebook', tone: 'ghost' },

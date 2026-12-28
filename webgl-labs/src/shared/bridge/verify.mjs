@@ -34,6 +34,7 @@ const L = (a, b) => ({ a, b });
   const par = [...base, L('ca.A', 'br.M3'), L('cb.A', 'br.M3'), L('ca.B', 'br.R1'), L('cb.B', 'br.R1')]; assert.equal(comboBetween(par, ['ca', 'cb'], 'M', 'R'), 'parallel');
   const par2 = [...base, L('ca.A', 'br.M3'), L('ca.A', 'cb.A'), L('ca.B', 'br.R1'), L('ca.B', 'cb.B')]; assert.equal(comboBetween(par2, ['ca', 'cb'], 'M', 'R'), 'parallel', 'the second coil hung from the first’s posts is the same circuit');
   const broken = [...base, L('ca.A', 'br.M3'), L('cb.B', 'br.R1')]; assert.equal(comboBetween(broken, ['ca', 'cb'], 'M', 'R'), null, 'two coils with no lead between them are not a combination');
+  const shorted = [...base, L('ca.A', 'br.M3'), L('ca.B', 'br.R1'), L('ca.A', 'ca.B')]; assert.equal(comboBetween(shorted, ['ca', 'cb'], 'M', 'R'), null, 'a lead across the coil joins the two strips: the gap is short-circuited and nothing stands in it');
   const half = [...base, L('ca.A', 'br.M3'), L('ca.B', 'cb.A')]; assert.equal(comboBetween(half, ['ca', 'cb'], 'M', 'R'), null, 'a chain that stops short of the far strip is nothing');
   ok.push('combinations: one coil across the gap, two in series (a lead between them), two in parallel (both ends to both strips, or the second hung from the first’s posts); a broken chain is nothing');
 }

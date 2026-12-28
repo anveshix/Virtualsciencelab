@@ -51,7 +51,17 @@ export function makeBridgePanels(useStore) {
       </div>
     );
   }
-  return { ScaleWindow, BoxPanel };
+  /** Where the galvanometer needle was found to rest with the plug out, as the student wrote it down (a * marks one taken with current flowing). */
+  function Rests() {
+    const z = useStore((s) => s.zeroRows);
+    return (
+      <div className={`${GLASS} mb-3 p-3`}>
+        <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Where the galvanometer needle rests (divisions)</div>
+        <div className="font-mono text-[12px] text-slate-200" data-probe="zero-rows">{z.length ? z.map((r) => `${r.div.toFixed(2)}${r.current ? '*' : ''}`).join('  ·  ') : <span className="text-[11px] text-slate-500">None yet. With the plug out: where does the needle stand? A null is where it comes back to that, not necessarily to the middle mark.</span>}</div>
+      </div>
+    );
+  }
+  return { ScaleWindow, BoxPanel, Rests };
 }
 
 /** The circuit of the sheet: `unknown` names what is in the right gap. */

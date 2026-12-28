@@ -228,7 +228,7 @@ function CoilView({ d }) {
     <group>
       <mesh position={[0, 0.03, 0]}><boxGeometry args={[0.62, 0.06, 0.34]} /><meshStandardMaterial color="#6b4a2b" roughness={0.75} /></mesh>
       <mesh position={[0, 0.14, -0.02]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.075, 0.075, 0.36, 28]} /><meshStandardMaterial map={wind} roughness={0.55} /></mesh>
-      <mesh position={[0, 0.062, 0.145]} rotation-x={-Math.PI / 2}><planeGeometry args={[0.22, 0.07]} /><meshBasicMaterial map={tag} toneMapped={false} /></mesh>
+      <mesh position={[0, 0.062, 0.145]} rotation-x={-Math.PI / 2}><planeGeometry args={[0.32, 0.105]} /><meshBasicMaterial map={tag} toneMapped={false} /></mesh>
     </group>
   );
 }

@@ -9,8 +9,8 @@ import assert from 'node:assert/strict';
 import { solve, diodeIG, mag, phaseDeg, GMIN } from './mna.js';
 import { mulberry32 } from '../numerics.js';
 import { createCircuitBench } from './createCircuitBench.js';
-import { KINDS, LEAD_R, wireR, shuntR, allTerminals, postWorld, boxR, bridgeF, decR, decMarked } from './parts.js';
-import { needleStep, readNeedle, EYES, PARALLAX_DIV } from './meters.js';
+import { KINDS, LEAD_R, wireR, shuntR, allTerminals, postWorld, boxR, bridgeF, decR, decMarked, junctionIs } from './parts.js';
+import { needleStep, readNeedle, EYES, PARALLAX_DIV, markLabel, lcOfRange } from './meters.js';
 
 const ok = [];
 const near = (got, want, tol, label) => assert.ok(Math.abs(got - want) <= tol, `${label}: got ${got}, wanted ${want} ± ${tol}`);
@@ -374,6 +374,45 @@ function useRows(S, b) { b.useStore.setState({ rows: ['kept'] }); S(); }
   gt().tapMeter('g'); near(gt().p.g.theta, 1.06 * 30, 1e-6, 'and a tap on the case does not take it through the stop');
   assert.equal(gt().readDial('g').stop, 'high', 'which the reading says');
   ok.push('a needle driven past its stop stands against it, and a tap on the case does not carry it through (it did: a tapped needle used to jump to where it wanted to be, a few divisions beyond the end of the scale)');
+}
+/* ── 16 · The diode part: Shockley's law in a circuit, the junction warms, a diode fails ────────────────────────────────────────────── */
+{
+  const SI = { id: 'si', label: '1N4007', is: 9e-9, n: 2, rs: 0.05, leak: 1.2e7, Eg: 1.11, rating: 0.5, ratingR: 1, burn: 3, burnR: 3, theta: 120, tau: 15 };
+  const defs = [
+    { id: 'c', kind: 'cell', name: 'Cell', at: [0, 0], options: [{ e: 6, r: 0.1 }], Q: 3.6e8 },
+    { id: 'rb', kind: 'decbox', name: 'Box', at: [0, 0], decades: [1000, 100, 10, 1], rating: [0.022, 0.07, 0.22, 0.7], contact: 0, base: 0, err: [0, 0, 0, 0] },
+    { id: 'd', kind: 'diode', name: 'Diode', at: [0, 0], options: [SI] },
+  ];
+  const bench = (code) => { const B = createCircuitBench({ code, seed: 5, register: false, defs }); const g = () => B.useStore.getState(); for (const [a, b] of [['c.+', 'rb.A'], ['rb.B', 'd.1'], ['d.2', 'c.-']]) g().connect(a, b); return g; };
+  const KQ = 8.617333262e-5; const nvt = (T) => SI.n * KQ * (T + 273.15);
+  /* the circuit's current is the one that satisfies E − I (R + r + leads) = nvt ln(I/Is + 1) + I rs, by iteration */
+  const byHand = (R, T = 25) => { const Rt = R + 0.1 + 3 * LEAD_R; let I = 1e-3; for (let i = 0; i < 300; i += 1) I = (6 - (nvt(T) * Math.log(I / junctionIs(SI, T) + 1) + I * SI.rs)) / Rt; return I; };
+  const g = bench('d1'); g().setPart('rb', { digits: [0, 2, 0, 0] }); g().advance(0.1);
+  rel(g().sol.cur['d:D'], byHand(200), 2e-3, 'a diode behind 200 Ω: the current that Shockley\'s law and Ohm\'s agree on');
+  g().setPart('rb', { digits: [0, 0, 0, 1] }); g().advance(0.1);
+  rel(g().sol.cur['d:D'], byHand(1), 5e-3, 'and behind 1 Ω, three orders of magnitude further up the curve (Newton and source stepping hold)');
+  /* turned round in its clips it blocks, and passes the leakage of its own: about 6 V over its 12 MΩ, with the junction's saturation current besides */
+  const r = bench('d2'); r().setPart('d', { flip: true }); r().setPart('rb', { digits: [0, 2, 0, 0] }); r().advance(0.1);
+  const Ir = r().sol.cur['d:D'] + r().sol.cur['d:leak'];
+  assert.ok(Ir < 0 && Math.abs(Ir) > 0.45e-6 && Math.abs(Ir) < 0.6e-6, `turned round it passes ${(Math.abs(Ir) * 1e6).toFixed(2)} µA backwards: 6 V over its 12 MΩ and the saturation current`);
+  rel(r().p.d.I, Ir, 1e-4, 'and the part keeps its own current, a → b');
+  /* warm: the temperature settles at θ P above the room, the saturation current has risen about 2.3× per ten kelvin (1.5× at silicon's gap), and the same current needs fewer volts */
+  const h = bench('d3'); h().setPart('rb', { digits: [0, 0, 6, 0] }); h().advance(0.1); const V0 = h().sol.node['d.1'] - h().sol.node['d.2']; const I0 = h().sol.cur['d:D'];
+  h().advance(200); const T1 = h().p.d.T; const Vd = h().sol.node['d.1'] - h().sol.node['d.2'];
+  near(T1 - 25, SI.theta * h().p.d.P, 0.05 * (T1 - 25), `the junction settles ${(T1 - 25).toFixed(1)} K above the room: θ × P = ${SI.theta} K/W × ${(h().p.d.P * 1e3).toFixed(0)} mW`);
+  assert.ok(T1 - 25 > 6 && T1 - 25 < 14, 'a tenth of a watt warms a small diode by ten kelvin or so');
+  assert.ok(Vd < V0 - 0.008 && Vd > V0 - 0.03, `and the voltage across it falls ${((V0 - Vd) * 1e3).toFixed(0)} mV at about the same current (${(h().sol.cur['d:D'] * 1e3).toFixed(1)} against ${(I0 * 1e3).toFixed(1)} mA)`);
+  assert.ok(junctionIs(SI, T1) / junctionIs(SI, 25) > 1.5 * 2 ** 0 && junctionIs(SI, 35) / junctionIs(SI, 25) > 2 && junctionIs(SI, 35) / junctionIs(SI, 25) < 3, 'the saturation current roughly doubles in ten kelvin (×2.4 for silicon\'s gap)');
+  /* far more than it is made for, for long enough: it fails, the bench trips, and a new one goes in */
+  const b = bench('d4'); b().setPart('rb', { digits: [0, 0, 0, 0] }); b().advance(3);
+  assert.equal(b().p.d.burnt, true, 'a diode across a cell and nothing else carries tens of amperes and fails'); assert.equal(b().power, 'tripped');
+  assert.ok(Math.abs(b().sol.src) < 1e-3, 'and passes nothing now'); assert.ok(b().incidents.some((i) => i.trip && /failed/.test(i.text)), 'and the incident says it failed');
+  b().replace(); assert.equal(b().p.d.burnt, false, 'a new diode'); assert.notEqual(b().power, 'tripped', 'and the bench is no longer tripped');
+  /* a meter that is marked in milliamperes or microamperes has its scale labelled and its readings given in them, while every number the physics uses stays in SI */
+  const ma = { fs: 0.03, div: 30, r: 3.3, k: 1e3 }; const ua = { fs: 50e-6, div: 50, r: 2000, k: 1e6 }; const plain = { fs: 3, div: 30, r: 3000 };
+  assert.deepEqual([markLabel(ma, 20), markLabel(ua, 30), markLabel(plain, 20), markLabel(ma, 25)], ['20', '30', '2.0', null], 'a milliammeter is labelled in mA, a microammeter in µA, a voltmeter in V, and between the tens there is no label');
+  near(lcOfRange(ma), 1e-3, 1e-12, 'and the least count stays in amperes for the physics');
+  ok.push(`the diode part: Shockley's law in a circuit to 0.2 % (200 Ω) and 0.5 % (1 Ω); turned round it passes ${(Math.abs(Ir) * 1e6).toFixed(2)} µA; a tenth of a watt warms it ${(T1 - 25).toFixed(1)} K and lowers its drop ${((V0 - Vd) * 1e3).toFixed(0)} mV; tens of amperes fail it and trip the bench, and a new one goes in; mA and µA meters are labelled in their own units, SI underneath`);
 }
 function nullOf(A) { return A.nullAt(); }
 

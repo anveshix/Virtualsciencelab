@@ -63,6 +63,6 @@ export const lcOfRange = (r) => r.fs / (r.centre ? r.div / 2 : r.div);
 /** The label of a division on a scale (or null if it carries none): every tenth division from the left end, or from the centre for a centre-zero scale. */
 export function markLabel(r, m) {
   const dev = r.centre ? m - r.div / 2 : m; if (dev % 10 !== 0) return null;
-  const lc = lcOfRange(r); const dp = lc >= 1 ? 0 : lc >= 0.1 ? 1 : 2;
+  const lc = lcOfRange(r) * (r.k ?? 1); const dp = lc >= 1 ? 0 : lc >= 0.1 ? 1 : 2;        // `k` turns the meter's amperes into the unit it is marked in (1000 for a milliammeter)
   return (Math.abs(dev) * lc).toFixed(dp);
 }

@@ -277,6 +277,33 @@ function ShuntBoardView({ d, useStore }) {
   );
 }
 
+/** A diode in its clips: the body with the band at its cathode end (an LED has a flat on its rim instead, and lights when it conducts); it can be turned round in the clips. */
+function DiodeView({ d, useStore }) {
+  const ps = useStore((s) => s.p[d.id]); const o = d.options[ps.k]; const glow = useRef();
+  useFrame(() => { const p = useStore.getState().p[d.id]; if (glow.current) glow.current.emissiveIntensity = o.led && !p.burnt ? Math.min(2.6, Math.max(0, p.I) / 0.008) : 0; });
+  const cx = ps.flip ? -1 : 1;                                              // the side of the cathode: clip 2, unless it has been turned round
+  const body = ps.burnt ? '#2b2220' : o.body;
+  return (
+    <group scale={0.95}>
+      <mesh position={[0, 0.03, 0.05]}><boxGeometry args={[0.95, 0.06, 0.32]} /><meshStandardMaterial color="#5b3a22" roughness={0.7} /></mesh>
+      {[-0.3, 0.3].map((x) => <mesh key={x} position={[x, 0.09, 0.07]}><boxGeometry args={[0.06, 0.08, 0.1]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.3} /></mesh>)}
+      <mesh position={[0, 0.115, 0.07]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.007, 0.007, 0.6, 8]} /><meshStandardMaterial color={STEEL} metalness={0.9} roughness={0.25} /></mesh>
+      {o.led ? (
+        <group position={[0, 0.115, 0.07]}>
+          <mesh rotation-z={Math.PI / 2}><cylinderGeometry args={[0.065, 0.065, 0.15, 24]} /><meshPhysicalMaterial ref={glow} color={body} emissive={o.glow} emissiveIntensity={0} transparent opacity={0.88} roughness={0.15} /></mesh>
+          <mesh position={[-cx * 0.075, 0, 0]}><sphereGeometry args={[0.065, 24, 16]} /><meshPhysicalMaterial color={body} emissive={o.glow} emissiveIntensity={ps.burnt ? 0 : 0.0} transparent opacity={0.88} roughness={0.15} /></mesh>
+          <mesh position={[cx * 0.09, 0, 0]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.08, 0.08, 0.016, 24]} /><meshStandardMaterial color={body} roughness={0.4} /></mesh>
+        </group>
+      ) : (
+        <group position={[0, 0.115, 0.07]}>
+          <mesh rotation-z={Math.PI / 2}><cylinderGeometry args={[0.06, 0.06, 0.3, 24]} /><meshStandardMaterial color={body} roughness={o.glass ? 0.12 : 0.55} transparent={Boolean(o.glass)} opacity={o.glass ? 0.7 : 1} /></mesh>
+          <mesh position={[cx * 0.115, 0, 0]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.0625, 0.0625, 0.045, 24]} /><meshStandardMaterial color={o.band} roughness={0.5} /></mesh>
+        </group>
+      )}
+    </group>
+  );
+}
+
 function CoilView({ d }) {
   const wind = useCanvas(256, 32, (g, w, h) => { g.fillStyle = d.colour ?? '#b86a3a'; g.fillRect(0, 0, w, h); g.fillStyle = '#2a1d16'; for (let x = 0; x < w; x += 5) g.fillRect(x, 0, 2.6, h); });
   const tag = useCanvas(256, 96, (g, w, h) => { g.fillStyle = '#e5e7eb'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.font = 'bold 52px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(d.tag ?? d.name, w / 2, 66); }, [d.tag, d.name]);
@@ -330,7 +357,7 @@ function BridgeView({ d, useStore }) {
   );
 }
 
-const VIEWS = { eliminator: EliminatorView, plugkey: PlugKeyView, rheostat: RheostatView, ammeter: MeterView, voltmeter: MeterView, specimen: SpecimenView, cell: CellView, resbox: ResBoxView, decbox: DecBoxView, shuntwire: ShuntBoardView, coil: CoilView, galvo: MeterView, bridge: BridgeView };
+const VIEWS = { eliminator: EliminatorView, plugkey: PlugKeyView, rheostat: RheostatView, ammeter: MeterView, voltmeter: MeterView, specimen: SpecimenView, cell: CellView, resbox: ResBoxView, decbox: DecBoxView, shuntwire: ShuntBoardView, diode: DiodeView, coil: CoilView, galvo: MeterView, bridge: BridgeView };
 
 /* ── The leads ───────────────────────────────────────────────────────────────────────────────── */
 

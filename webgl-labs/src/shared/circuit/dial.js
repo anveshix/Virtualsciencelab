@@ -35,7 +35,7 @@ export function paintFace(g, def, unit, title) {
       g.lineWidth = m.long ? 3 : 1.6; g.beginPath(); g.moveTo(m.x1, m.y1); g.lineTo(m.x2, m.y2); g.stroke();
       if (m.label) { g.font = `bold ${k === 0 ? 22 : 19}px system-ui, sans-serif`; g.fillText(m.label, m.lx, m.ly); }
     }
-    g.font = 'bold 15px system-ui, sans-serif'; g.fillText(sc.range.centre ? `${sc.range.fs}–0–${sc.range.fs}` : `0–${sc.range.fs} ${unit}`, FACE.px + (k === 0 ? 150 : 110), FACE.py - (k === 0 ? 40 : 30));
+    g.font = 'bold 15px system-ui, sans-serif'; g.fillText(sc.range.centre ? `${sc.range.fs}–0–${sc.range.fs}` : `0–${+(sc.range.fs * (sc.range.k ?? 1)).toPrecision(6)} ${unit}`, FACE.px + (k === 0 ? 150 : 110), FACE.py - (k === 0 ? 40 : 30));
   });
   g.font = 'bold 54px system-ui, sans-serif'; g.fillText(unit, FACE.px, FACE.py - 118);
   g.font = '15px system-ui, sans-serif'; g.fillText(title, FACE.px, FACE.h - 14);

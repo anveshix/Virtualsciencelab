@@ -127,17 +127,17 @@ export function createCircuitBench({
         if (!machine.can('REPLACE')) return say({ key: 'nothing', tone: 'info', title: 'Nothing has failed', detail: 'There is nothing to replace.' });
         const p = {}; for (const d of defs) { const ps = s.p[d.id]; p[d.id] = { ...ps, ...(ps.blown ? { blown: false, heat: 0 } : {}), ...(ps.burnt ? { burnt: false, over: 0, theta: 0, vel: 0 } : {}) }; }
         machine.send('REPLACE');
-        return commit({ p }, { key: 'replaced', tone: 'info', title: 'Replaced', detail: 'A new fuse is in and any burnt meter has been exchanged. If the circuit is still wrong it will fail again.' });
+        return commit({ p }, { key: 'replaced', tone: 'info', title: 'Replaced', detail: 'A new fuse is in and any burnt meter or diode has been exchanged. If the circuit is still wrong it will fail again.' });
       },
 
       /* ── reading ────────────────────────────────────────────────────────── */
-      /** What a student reads off a dial now: the needle's place on the scale in divisions (to a fifth, a little unsure, off by parallax if the eye is to one side). */
+      /** What a student reads off a dial now: the needle's place on the scale in divisions (to a fifth, a little unsure, off by parallax if the eye is to one side). `value` and `lc` are in SI units; `k` turns them into what the scale is marked in (a milliammeter: 1000). */
       readDial: (id) => {
         const s = get(); const d = part(id); const ps = s.p[id]; const k = KINDS[d.kind]; const dial = k.dial(d, ps);
         const r = readNeedle(ps.theta, s.eye, rnd);
         const stop = ps.theta <= STOP_LO * dial.div + 0.05 ? 'low' : ps.theta >= STOP_HI * dial.div - 0.05 ? 'high' : null;
         const mid = dial.centre ? dial.div / 2 : 0;
-        return { id, div: r.div, dev: r.div - mid, value: (r.div - mid) * dial.lc, centre: Boolean(dial.centre), unit: dial.unit, range: ps.range, fs: dial.fs, n: dial.div, lc: dial.lc, apparent: r.apparent, stop, moving: !ps.still, burnt: ps.burnt, eye: s.eye };
+        return { id, div: r.div, dev: r.div - mid, value: (r.div - mid) * dial.lc, centre: Boolean(dial.centre), unit: dial.unit, range: ps.range, fs: dial.fs, n: dial.div, lc: dial.lc, k: dial.k ?? 1, apparent: r.apparent, stop, moving: !ps.still, burnt: ps.burnt, eye: s.eye };
       },
       /** Everything, for the verifier and for the reveal: never shown. */
       peek: () => { const s = get(); return { sol: s.sol, p: s.p, power: machine.state, t: s.t, leads: s.leads }; },

@@ -33,6 +33,10 @@ export const wireR = (w, T) => ((w.rho * w.L) / ((Math.PI * w.d * w.d) / 4)) * (
  */
 export const shuntR = (d, s) => { const w = d.spools[s.which]; return wireR({ rho: w.rho, alpha: w.alpha, d: w.d, L: s.L }, s.T) + 2 * d.contact + d.link; };
 
+const KQ = 8.617333262e-5;                                              // k / q, volts per kelvin
+/** The saturation current of a junction at T °C — SPICE's law, IS (T/Tn)^(XTI/n) exp(Eg (T/Tn − 1) / (n Vt)) with XTI = 3; `o.is` is its value at 25 °C. */
+export const junctionIs = (o, T) => { const Tk = T + 273.15; const r = Tk / 298.15; return o.is * r ** (3 / o.n) * Math.exp((o.Eg * (r - 1)) / (o.n * KQ * Tk)); };
+
 /** A long thin wire in still air for `dt` seconds with `P` watts in it: it heads for the temperature at which what it loses (convection h ΔT, and radiation if it is oxidised) equals P, with the time constant of its own heat capacity. */
 export function heatWire(w, P, T, dt) {
   const q = P / (Math.PI * w.d * w.L);                                     // W per m² of the wire's skin
@@ -182,7 +186,7 @@ export const KINDS = {
   decbox: {
     terms: { A: 'terminal A', B: 'terminal B' },
     posts: { A: [-0.62, 0.1, 0.2], B: [0.62, 0.1, 0.2] },
-    init: (d) => ({ digits: d.decades.map(() => 0), warned: false }),
+    init: (d) => ({ digits: d.start ? [...d.start] : d.decades.map(() => 0), warned: false }),
     elements: (d, s, n) => [Z('R', n('A'), n('B'), decR(d, s.digits))],
     advance(d, s, c) {
       const I = Math.abs(c.cur('R')); const lim = Math.min(...s.digits.map((v, k) => (v > 0 ? d.rating[k] : Infinity)));
@@ -237,6 +241,31 @@ export const KINDS = {
       const I = Math.abs(c.cur('wA')); const Rw = d.Rw * (1 + d.alpha * (s.T - 20)); const P = I * I * Rw;
       if (I > d.rating) c.event(`overload-${d.id}`, `The bridge wire is carrying ${I.toFixed(2)} A and is getting hot: its resistance is rising. Use a smaller voltage, or a larger resistance from the box.`, {});
       return { ...s, T: heatWire({ d: d.d, L: d.L, h: d.h, eps: d.eps, rhoM: d.rhoM, cp: d.cp }, P, s.T, c.dt) };
+    },
+  },
+
+  /**
+   * A junction diode in a holder with two clips (it can be turned round). The junction is Shockley's with a breakdown; beside it the resistance of the bulk of the crystal, and a leakage
+   * across it. What it dissipates warms it, and warmth changes its saturation current (a forward drop that falls about 2 mV a kelvin); more than it is made for, for long enough, fails it.
+   */
+  diode: {
+    terms: { 1: 'left clip', 2: 'right clip' },
+    posts: { 1: [-0.3, 0.1, 0.07], 2: [0.3, 0.1, 0.07] },
+    init: () => ({ k: 0, flip: false, T: AMBIENT_C, I: 0, P: 0, over: 0, burnt: false }),
+    elements: (d, s, n) => {
+      const o = d.options[s.k]; const a = s.flip ? n(2) : n(1); const b = s.flip ? n(1) : n(2);
+      if (s.burnt) return [Z('open', a, b, OPEN)];
+      return [{ tag: 'D', type: 'D', a, b: n('~j'), is: junctionIs(o, s.T), nvt: o.n * KQ * (s.T + 273.15), bv: o.bv, ibv: o.ibv, nbv: o.nbv }, Z('rs', n('~j'), b, o.rs), Z('leak', a, b, o.leak)];
+    },
+    advance(d, s, c) {
+      if (s.burnt) return s;
+      const o = d.options[s.k]; const I = c.cur('D') + c.cur('leak');                       // a → b: positive in the forward direction
+      const V = c.volt(s.flip ? 2 : 1) - c.volt(s.flip ? 1 : 2); const P = Math.max(0, V * I);
+      const Tss = AMBIENT_C + o.theta * P; const T = Tss + (s.T - Tss) * Math.exp(-c.dt / o.tau);
+      const bad = I > o.burn || -I > o.burnR; const over = bad ? s.over + c.dt : Math.max(0, s.over - 0.5 * c.dt);
+      if (I > o.rating || -I > o.ratingR) c.event('overload-d', `The ${o.label} carries ${(Math.abs(I) * 1e3).toFixed(0)} mA ${I > 0 ? 'forward' : 'in reverse'}: more than it is made for. It will not last.`);
+      if (over > 0.5) { c.event('burnt-d', `The ${o.label} has failed: it carried ${(Math.abs(I) * 1e3).toFixed(0)} mA ${I > 0 ? 'forward' : 'in reverse'}, far more than it is made for. It passes nothing now.`, { trip: true }); return { ...s, T, I: 0, P: 0, over, burnt: true }; }
+      return { ...s, T, I, P, over };
     },
   },
 

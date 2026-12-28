@@ -37,6 +37,13 @@
     "webgl-labs/src/experiments/XII/Chemistry/XII-CHE-F01/engine/useMohr.js::s.stage",
     "webgl-labs/src/experiments/XII/Chemistry/XII-CHE-F01/spec.jsx::s.stage",
     "webgl-labs/src/experiments/XII/Chemistry/XII-CHE-F01/three/MohrBench.jsx::s.stage",
+    "webgl-labs/src/experiments/XII/Chemistry/XII-CHE-F02/engine/ferri.js::kind",
+    "webgl-labs/src/experiments/XII/Chemistry/XII-CHE-F02/engine/ferri.js::mode",
+    "webgl-labs/src/experiments/XII/Chemistry/XII-CHE-F02/engine/useFerri.js::f.rodAtLift",
+    "webgl-labs/src/experiments/XII/Chemistry/XII-CHE-F02/engine/useFerri.js::r.look",
+    "webgl-labs/src/experiments/XII/Chemistry/XII-CHE-F02/engine/useFerri.js::s.stage",
+    "webgl-labs/src/experiments/XII/Chemistry/XII-CHE-F02/spec.jsx::s.stage",
+    "webgl-labs/src/experiments/XII/Chemistry/XII-CHE-F02/three/FerriBench.jsx::s.stage",
     "webgl-labs/src/shared/balance/BalanceScene.jsx::shape",
     "webgl-labs/src/shared/beam/createBeamBalance.js::s.arrest",
     "webgl-labs/src/shared/measure/MeasureScenes.jsx::kind"

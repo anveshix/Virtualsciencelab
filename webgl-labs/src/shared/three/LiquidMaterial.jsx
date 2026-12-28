@@ -34,9 +34,11 @@ const vertexShader = /* glsl */ `
   varying vec3 vLocal;
   varying vec3 vWorldNormal;
   varying vec3 vViewLocal;       // eye → fragment, in the vessel's own space
+  varying vec3 vLocalN;          // the lathe's own normal: tells the floor from the wall
 
   void main() {
     vLocal = position;
+    vLocalN = normal;
     vWorldNormal = normalize(mat3(modelMatrix) * normal);
     vec3 camLocal = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
     vViewLocal = normalize(position - camLocal);
@@ -49,6 +51,7 @@ const fragmentShader = /* glsl */ `
   varying vec3 vLocal;
   varying vec3 vWorldNormal;
   varying vec3 vViewLocal;
+  varying vec3 vLocalN;
 
   uniform float uTime;
   uniform vec3  uAbsorb;         // α per RGB channel, per scene unit of path
@@ -62,6 +65,7 @@ const fragmentShader = /* glsl */ `
   uniform vec4  uPrecip;         // rgb colour of a suspended phase, a = amount
   uniform vec4  uBed;            // rgb colour of a settled bed, a = its height
   uniform float uSparkle;        // 0…1 dissolved gas coming out of solution
+  uniform float uSurfaceView;    // 1: the floor and the far wall are seen THROUGH THE SURFACE (see main), 0: the original look
   uniform vec3  uRoom;           // radiance of the room behind the vessel
 
   float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -91,6 +95,17 @@ const fragmentShader = /* glsl */ `
     float tVert = d.y > 1e-4 ? (uTopY - vLocal.y) / d.y
                 : d.y < -1e-4 ? (uBaseY - vLocal.y) / d.y : 1e3;
     float path = max(0.0, min(tSide, max(tVert, 0.0)));
+
+    /*
+     * Looking down into a shallow pool you see the floor and the far wall through the surface, not through the near wall. For those fragments the liquid the ray
+     * has crossed is the stretch from the surface down to the fragment (a near-wall fragment, drawn in front of them wherever the ray came in through the wall,
+     * keeps the chord above). Without this a pool a centimetre deep, in a beaker five wide, shows a white floor above its coloured band.
+     */
+    if (uSurfaceView > 0.5) {
+      bool floorish = abs(vLocalN.y) > 0.6;
+      bool farWall = dot(vLocal.xz, d.xz) > 0.0;
+      if (floorish || farWall) path = d.y < -1e-3 ? max(0.0, (uTopY - vLocal.y) / -d.y) : 0.0;
+    }
 
     /* Stirring and mixing stir the optical path itself. */
     float cell = noise(vLocal * vec3(34.0, 22.0, 34.0) + vec3(0.0, -uTime * (0.3 + 2.0 * uAgitation), 0.0));
@@ -151,6 +166,7 @@ export const LiquidMaterial = shaderMaterial(
     uPrecip: new THREE.Vector4(0.9, 0.9, 0.9, 0),
     uBed: new THREE.Vector4(0.9, 0.9, 0.9, 0),
     uSparkle: 0,
+    uSurfaceView: 0,
     uRoom: new THREE.Color(0.96, 0.97, 1.0),
   },
   vertexShader,
@@ -172,6 +188,7 @@ extend({ LiquidMaterial });
  *   topY n           surface height            meniscus n        climb height
  *   agitation n      schlieren n               sparkle n
  *   precip [r,g,b,a] bed [r,g,b,height]        time n
+ *   surfaceView 0|1  1 = colour the floor and the far wall by the liquid above them (shallow pools seen from above); 0 = the original look
  */
 export function setLiquid(mat, p) {
   if (!mat) return;
@@ -186,6 +203,7 @@ export function setLiquid(mat, p) {
   if (p.agitation !== undefined) u.uAgitation.value = p.agitation;
   if (p.schlieren !== undefined) u.uSchlieren.value = p.schlieren;
   if (p.sparkle !== undefined) u.uSparkle.value = p.sparkle;
+  if (p.surfaceView !== undefined) u.uSurfaceView.value = p.surfaceView;
   if (p.precip) u.uPrecip.value.set(p.precip[0], p.precip[1], p.precip[2], p.precip[3]);
   if (p.bed) u.uBed.value.set(p.bed[0], p.bed[1], p.bed[2], p.bed[3]);
 }

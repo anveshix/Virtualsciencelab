@@ -10,7 +10,7 @@
  *   node verify.mjs
  */
 import assert from 'node:assert/strict';
-import { VERNIERS, SCREWS, SPHEROMETERS, vernierDisplay, screwDisplay, spheroDisplay, vernierObserved, screwObserved, restGap, sagitta, radiusFromSagitta } from './instruments.js';
+import { VERNIERS, SCREWS, SPHEROMETERS, DIGITAL, vernierDisplay, screwDisplay, spheroDisplay, digitalDisplay, vernierObserved, screwObserved, restGap, sagitta, radiusFromSagitta } from './instruments.js';
 
 const ok = [];
 const near = (got, want, tol, label) => assert.ok(Math.abs(got - want) <= tol, `${label}: got ${got}, wanted ${want} ± ${tol}`);
@@ -94,6 +94,21 @@ for (const sp of Object.values(SPHEROMETERS)) {
   }
 }
 ok.push('spherometer: the vertical scale and the disc together read the screw tip to within half a least count, for pitches 1 mm and 0.5 mm');
+
+/* ── 6 · The electronic balance ────────────────────────────────────────────────────────────── */
+{
+  const d0 = digitalDisplay(0, { zero: 0.04 }); assert.equal(d0.text, '0.04', 'the empty pan reads the balance’s own offset until it is tared');
+  const tared = digitalDisplay(0, { zero: 0.04, tare: 0.04 }); assert.equal(tared.text, '0.00', 'tared, the empty pan reads 0.00'); assert.ok(!Object.is(tared.value, -0) || tared.text === '0.00');
+  near(digitalDisplay(97.9317, { zero: 0.04, tare: 0.04 }).value, 97.93, 1e-9, 'a load is given to the least count, 0.01 g');
+  assert.equal(digitalDisplay(97.9317, { zero: 0, tare: 0, age: 0.2 }).stable, false, 'just loaded, the stability mark is out');
+  assert.equal(digitalDisplay(97.9317, { age: 2 }).stable, true, 'and is in after the cell has settled');
+  let worst = 0; for (let age = 0; age < DIGITAL.settle; age += 0.01) worst = Math.max(worst, Math.abs(digitalDisplay(50, { age }).value - 50));
+  assert.ok(worst > 0.3 && worst <= 0.7 + 0.01, `while the cell rings the figure is out by up to ${worst.toFixed(2)} g`);
+  assert.equal(digitalDisplay(250).text, 'E - - -', 'a load over the range says so'); assert.equal(digitalDisplay(250).over, true);
+  /* with the offset not taken off, the same load reads high by exactly it: the systematic error of a balance not zeroed */
+  near(digitalDisplay(31.07, { zero: -0.05 }).value, 31.02, 1e-9, 'a balance that was not tared reads its offset off every weighing');
+  ok.push('an electronic balance: the empty pan reads the balance’s own offset until the tare key takes it off; a load is given to 0.01 g; the cell rings for about a second and a half after the pan is loaded, and the stability mark says when it can be believed; a load over the range is refused; a balance not tared carries its offset into every weighing');
+}
 
 console.log('\nshared/measure VERIFIED\n');
 ok.forEach((line, i) => console.log(` ${String(i + 1).padStart(2)}. ${line}`));

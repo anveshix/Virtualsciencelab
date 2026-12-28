@@ -87,7 +87,7 @@ function BenchPaper() {
 /** The bob on its thread. The bob goes where the state has put it; the thread joins the cork's face to the point on the bob facing the cork. */
 function BobAndThread({ useStore }) {
   const id = useStore((s) => s.bobId); const b = ALL_BOBS[id];
-  const r = (b.dMm / 2000) * VIS;
+  const r = (b.dMm / 2000) * VIS; const hook = (b.eyeMm / 1000) * VIS;               // the hook's height, drawn at the bob's enlargement
   const grp = useRef(); const thread = useRef(); const hand = useRef();
   const up = useMemo(() => new THREE.Vector3(0, 1, 0), []);
   const dir = useMemo(() => new THREE.Vector3(), []);
@@ -98,8 +98,8 @@ function BobAndThread({ useStore }) {
     grp.current.position.set(cx, cy, cz);
     const len = Math.hypot(cx, H - cy, cz);
     dir.set(-cx / len, (H - cy) / len, -cz / len);                                 // from the bob to the cork
-    const vis = Math.max(0.001, len - r);
-    thread.current.position.set(cx + dir.x * (r + vis / 2), cy + dir.y * (r + vis / 2), cz + dir.z * (r + vis / 2));
+    const vis = Math.max(0.001, len - r - hook);
+    thread.current.position.set(cx + dir.x * (r + hook + vis / 2), cy + dir.y * (r + hook + vis / 2), cz + dir.z * (r + hook + vis / 2));
     thread.current.scale.set(1, vis, 1);
     thread.current.quaternion.setFromUnitVectors(up, dir);
     if (hand.current) hand.current.visible = s.swing === 'held';
@@ -109,7 +109,8 @@ function BobAndThread({ useStore }) {
       <mesh ref={thread}><cylinderGeometry args={[0.0026, 0.0026, 1, 6]} /><meshStandardMaterial color="#ece6d6" roughness={0.9} /></mesh>
       <group ref={grp}>
         <mesh castShadow><sphereGeometry args={[r, 48, 32]} /><meshStandardMaterial color={b.hex} metalness={b.metal} roughness={b.rough} /></mesh>
-        <mesh position={[0, r + 0.002, 0]} rotation-x={Math.PI / 2}><torusGeometry args={[0.005, 0.0016, 8, 16]} /><meshStandardMaterial color="#cfd5de" metalness={0.9} roughness={0.3} /></mesh>
+        <mesh position={[0, r + hook / 2, 0]}><cylinderGeometry args={[0.0018, 0.0018, hook, 8]} /><meshStandardMaterial color="#cfd5de" metalness={0.9} roughness={0.3} /></mesh>
+        <mesh position={[0, r + hook, 0]} rotation-x={Math.PI / 2}><torusGeometry args={[0.005, 0.0016, 8, 16]} /><meshStandardMaterial color="#cfd5de" metalness={0.9} roughness={0.3} /></mesh>
         <group ref={hand}>
           <mesh position={[r + 0.012, 0, 0.0]} rotation-z={0.2}><capsuleGeometry args={[0.012, 0.07, 6, 12]} /><meshStandardMaterial color="#d9a98a" roughness={0.8} /></mesh>
           <mesh position={[r + 0.012, 0.05, 0.0]} rotation-z={0.6}><capsuleGeometry args={[0.01, 0.05, 6, 12]} /><meshStandardMaterial color="#d9a98a" roughness={0.8} /></mesh>
@@ -132,7 +133,8 @@ function Streamer({ useStore }) {
   );
 }
 
-export function PendulumScene({ useStore }) {
+/** The bench: a lab may hang more on it (a shelf of bobs, a balance) as children. */
+export function PendulumScene({ useStore, children = null }) {
   return (
     <>
       <Studio benchRadius={2.4} shadowScale={4.4} />
@@ -141,6 +143,7 @@ export function PendulumScene({ useStore }) {
       <BenchPaper />
       <BobAndThread useStore={useStore} />
       <Streamer useStore={useStore} />
+      {children}
     </>
   );
 }

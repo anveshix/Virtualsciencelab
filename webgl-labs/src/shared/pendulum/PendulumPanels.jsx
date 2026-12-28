@@ -8,6 +8,7 @@ import { GLASS, Action } from '../ui/kit.jsx';
 import { VernierSVG } from '../measure/ReadingWindow.jsx';
 import { VERNIER } from './createPendulumBench.js';
 import { ALL_BOBS, PARALLAX, EYE_SIDE, appears, watchText } from './physics.js';
+import { balanceOf } from './balanceKit.js';
 
 export const HEAD = 'mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400';
 const PX = 26; const CX = 320;
@@ -105,6 +106,53 @@ export function TraceView({ useStore }) {
         <path d={path} fill="none" stroke="#38bdf8" strokeWidth={1.6} strokeLinejoin="round" opacity={0.9} />
         {last ? <circle cx={130 + last[0] * S} cy={130 - last[1] * S} r={4.5} fill="#fbbf24" /> : null}
       </svg>
+    </div>
+  );
+}
+
+/** The callipers readings as written: the zero error and the diameters. */
+export function CalBook({ useStore }) {
+  const zeros = useStore((s) => s.zeros); const dias = useStore((s) => s.dias);
+  const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
+  const z = mean(zeros.map((r) => r.obs));
+  return (
+    <div className={`${GLASS} mb-3 p-3`} data-probe="cal-book">
+      <div className={HEAD}>Callipers: zero error and diameters (mm)</div>
+      <div className="font-mono text-[12px] text-slate-200" data-probe="cal-zeros">
+        {zeros.length ? `zero: ${zeros.map((r) => r.obs.toFixed(1)).join('  ')}  → mean ${z.toFixed(2)}` : <span className="text-[11px] text-slate-500">No zero error yet: close the jaws on nothing, read the scales, record.</span>}
+      </div>
+      <div className="mt-1 font-mono text-[12px] text-slate-200" data-probe="cal-dias">
+        {dias.length ? `diameter: ${dias.map((r) => `${ALL_BOBS[r.bob].label} ${r.obs.toFixed(1)}`).join('  ·  ')}` : <span className="text-[11px] text-slate-500">No diameters yet: put the bob between the jaws and bring them to rest on it.</span>}
+      </div>
+    </div>
+  );
+}
+
+/** The electronic balance: its figure (which rings for a moment after the pan changes), the stability mark, and what is on the pan. */
+export function BalancePanel({ useStore }) {
+  const text = useStore((s) => balanceOf(s).text); const stable = useStore((s) => balanceOf(s).stable); const pan = useStore((s) => s.pan);
+  return (
+    <div className={`${GLASS} mb-3 p-3`} data-probe="balance">
+      <div className={HEAD}>Electronic balance (0.01 g)</div>
+      <div className="flex items-center gap-3">
+        <div className="min-w-[8.5rem] rounded-lg border border-white/10 bg-[#0c1710] px-3 py-1.5 text-right font-mono text-[28px] tracking-widest text-emerald-300" data-probe="balance-display" data-stable={stable ? 'yes' : 'no'}>{text}</div>
+        <span className="text-sm text-slate-300">g</span>
+        <span className={`text-[11px] ${stable ? 'text-emerald-400' : 'text-slate-600'}`} data-probe="balance-stable">{stable ? '● stable' : '○ settling'}</span>
+      </div>
+      <div className="mt-1 text-[11px] text-slate-400" data-probe="balance-pan">{pan ? `${ALL_BOBS[pan].label} on the pan` : 'the pan is empty'}</div>
+    </div>
+  );
+}
+
+/** The weighings as written. */
+export function MassBook({ useStore }) {
+  const weighs = useStore((s) => s.weighs);
+  return (
+    <div className={`${GLASS} mb-3 p-3`} data-probe="mass-book">
+      <div className={HEAD}>Balance: the weighings you wrote down (g)</div>
+      <div className="font-mono text-[12px] text-slate-200" data-probe="masses">
+        {weighs.length ? weighs.map((w) => `${ALL_BOBS[w.bob].label} ${w.obs.toFixed(2)}`).join('  ·  ') : <span className="text-[11px] text-slate-500">Nothing weighed yet: put a bob on the pan, wait for the stability mark, record.</span>}
+      </div>
     </div>
   );
 }

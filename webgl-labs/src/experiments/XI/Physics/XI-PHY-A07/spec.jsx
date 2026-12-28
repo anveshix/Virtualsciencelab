@@ -2,7 +2,7 @@
 import { GLASS } from '../../../../shared/ui/kit.jsx';
 import { ALL_BOBS, STANDS, MEDIA, G } from '../../../../shared/pendulum/physics.js';
 import { SPEEDS, KNOT } from '../../../../shared/pendulum/createPendulumBench.js';
-import { RuleWindow, CalliperWindow, WatchPanel, TraceView, HEAD } from '../../../../shared/pendulum/PendulumPanels.jsx';
+import { RuleWindow, CalliperWindow, WatchPanel, TraceView, CalBook, HEAD } from '../../../../shared/pendulum/PendulumPanels.jsx';
 import { CFG, BOBS_ON_SHELF, AMP_LIMIT } from './engine/pendulum.js';
 import { usePendulum } from './engine/usePendulum.js';
 import { PendulumBench } from './three/PendulumBench.jsx';
@@ -38,24 +38,6 @@ function Results({ useStore }) {
           </ul>
         </div>
       ) : null}
-    </div>
-  );
-}
-
-/** The callipers readings as written: the zero error and the diameters. */
-function CalBook({ useStore }) {
-  const zeros = useStore((s) => s.zeros); const dias = useStore((s) => s.dias);
-  const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
-  const z = mean(zeros.map((r) => r.obs));
-  return (
-    <div className={`${GLASS} mb-3 p-3`} data-probe="cal-book">
-      <div className={HEAD}>Callipers: zero error and diameters (mm)</div>
-      <div className="font-mono text-[12px] text-slate-200" data-probe="cal-zeros">
-        {zeros.length ? `zero: ${zeros.map((r) => r.obs.toFixed(1)).join('  ')}  → mean ${z.toFixed(2)}` : <span className="text-[11px] text-slate-500">No zero error yet: close the jaws on nothing, read the scales, record.</span>}
-      </div>
-      <div className="mt-1 font-mono text-[12px] text-slate-200" data-probe="cal-dias">
-        {dias.length ? `diameter: ${dias.map((r) => `${ALL_BOBS[r.bob].label} ${r.obs.toFixed(1)}`).join('  ·  ')}` : <span className="text-[11px] text-slate-500">No diameters yet: put the bob between the jaws and bring them to rest on it.</span>}
-      </div>
     </div>
   );
 }

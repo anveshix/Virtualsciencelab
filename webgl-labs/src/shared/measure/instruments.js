@@ -107,3 +107,20 @@ export function restGap(opening, w, compliance = 0) {
   if (opening >= w) return { gap: opening, gripped: opening - w < 0.02 * Math.max(0.5, w) && opening - w < 0.15, loose: opening - w >= 0.02 * Math.max(0.5, w) };
   return { gap: Math.max(opening, w * (1 - compliance)), gripped: true, loose: false, squeezed: Math.max(0, w - Math.max(opening, w * (1 - compliance))) };
 }
+
+/* ── A top-pan electronic balance ──────────────────────────────────── */
+
+/**
+ * The display of an electronic balance for a load of `massG` grams. The empty pan does not read nothing: it reads `zero` (this particular balance's offset),
+ * until the TARE key takes that, and whatever else is on the pan, off. A load cell rings when the pan is loaded or unloaded and settles in about a second
+ * and a half (`age`, seconds since the last change): the display is not to be believed while the stability mark is out. `noise` is one sample of the
+ * cell's own scatter. The figure is given to the least count, and `over` says the load is more than the balance can weigh.
+ */
+export const DIGITAL = { id: 'e200', label: 'electronic balance, 0.01 g, to 200 g', lc: 0.01, max: 200, zeroSd: 0.04, noiseSd: 0.006, settle: 1.6 };
+export function digitalDisplay(massG, { zero = 0, tare = 0, noise = 0, age = Infinity } = {}) {
+  const ring = age >= DIGITAL.settle ? 0 : 0.7 * Math.exp(-age / 0.45) * Math.cos(2 * Math.PI * 3.2 * age);
+  const over = massG > DIGITAL.max;
+  const raw = massG + zero + noise + ring - tare;
+  const shown = over ? Infinity : Math.round(raw / DIGITAL.lc) * DIGITAL.lc;
+  return { value: shown + 0, text: over ? 'E - - -' : (shown + 0).toFixed(2), stable: age >= DIGITAL.settle, over };
+}

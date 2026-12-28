@@ -35,13 +35,13 @@ export const BOBS = {
   wood: { id: 'wood', label: 'beech wood', rho: 720, dMm: 24.88, eyeMm: 7.0, cd: 0.47, hex: '#b07a45', metal: 0.02, rough: 0.8 },
   pith: { id: 'pith', label: 'large pith ball', rho: 80, dMm: 40.6, eyeMm: 2.0, cd: 0.5, hex: '#efe6cf', metal: 0.0, rough: 0.95 },
 };
-/** A bigger set of the same size for the mass lab: all 28 mm, a hollow brass one among them. */
+/** A bigger set of the same size for the mass lab: all 28 mm, a hollow brass one among them; each with its own hook, so the thread is tied at a different height above the sphere. */
 export const BOBS28 = {
-  alum28: { id: 'alum28', label: 'aluminium', rho: 2700, dMm: 28.02, eyeMm: 6.0, cd: 0.47, hex: '#cfd4da', metal: 0.9, rough: 0.35 },
-  steel28: { id: 'steel28', label: 'steel', rho: 7850, dMm: 27.96, eyeMm: 4.5, cd: 0.47, hex: '#aeb6c2', metal: 0.95, rough: 0.3 },
-  brass28: { id: 'brass28', label: 'brass', rho: 8480, dMm: 28.04, eyeMm: 5.5, cd: 0.47, hex: '#c9a24a', metal: 0.95, rough: 0.28 },
-  lead28: { id: 'lead28', label: 'lead', rho: 11340, dMm: 28.07, eyeMm: 3.0, cd: 0.47, hex: '#7b828c', metal: 0.7, rough: 0.55 },
-  shell28: { id: 'shell28', label: 'hollow brass shell', rho: 1500, m: 0.0172, dMm: 28.0, eyeMm: 5.0, cd: 0.47, hex: '#d2b25a', metal: 0.95, rough: 0.3 },
+  alum28: { id: 'alum28', label: 'aluminium', rho: 2700, dMm: 28.02, eyeMm: 16.0, cd: 0.47, hex: '#cfd4da', metal: 0.9, rough: 0.35 },
+  steel28: { id: 'steel28', label: 'steel', rho: 7850, dMm: 27.96, eyeMm: 6.0, cd: 0.47, hex: '#aeb6c2', metal: 0.95, rough: 0.3 },
+  brass28: { id: 'brass28', label: 'brass', rho: 8480, dMm: 28.04, eyeMm: 12.0, cd: 0.47, hex: '#c9a24a', metal: 0.95, rough: 0.28 },
+  lead28: { id: 'lead28', label: 'lead', rho: 11340, dMm: 28.07, eyeMm: 4.0, cd: 0.47, hex: '#7b828c', metal: 0.7, rough: 0.55 },
+  shell28: { id: 'shell28', label: 'hollow brass shell', rho: 1500, m: 0.0172, dMm: 28.0, eyeMm: 10.0, cd: 0.47, hex: '#d2b25a', metal: 0.95, rough: 0.3 },
 };
 export const ALL_BOBS = { ...BOBS, ...BOBS28 };
 

@@ -221,6 +221,39 @@ function ResBoxView({ d, useStore }) {
   );
 }
 
+/** A decade box: a knob for each decade, clicked on its left half to turn it back and on its right half to turn it on; the pointer turns with it. */
+function DecBoxView({ d, useStore }) {
+  const digits = useStore((s) => s.p[d.id].digits); const n = d.decades.length;
+  const xk = (k) => -0.45 + (k * 0.9) / (n - 1);
+  const plate = useCanvas(1024, 420, (g, w, h) => {
+    g.fillStyle = '#d6c7a1'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.textAlign = 'center';
+    d.decades.forEach((c, k) => {
+      const cx = ((xk(k) + 0.62) / 1.24) * w; const cy = 232;
+      g.font = 'bold 38px system-ui, sans-serif'; g.fillText(`×${c}`, cx, 50);
+      g.font = 'bold 26px system-ui, sans-serif';
+      for (let v = 0; v < 10; v += 1) { const a = (v * 2 * Math.PI) / 10; g.fillText(String(v), cx + 96 * Math.sin(a), cy - 96 * Math.cos(a) + 9); }
+    });
+  }, [d.decades.join()]);
+  const hit = { onPointerOver: (e) => { e.stopPropagation(); document.body.style.cursor = 'pointer'; }, onPointerOut: () => { document.body.style.cursor = ''; } };
+  const click = (k, dv) => (e) => { e.stopPropagation(); useStore.getState().stepDial(d.id, k, dv); };
+  return (
+    <group>
+      <mesh position={[0, 0.045, 0.02]}><boxGeometry args={[1.4, 0.09, 0.62]} /><meshStandardMaterial color="#5b3a22" roughness={0.7} /></mesh>
+      <mesh position={[0, 0.093, 0.02]} rotation-x={-Math.PI / 2}><planeGeometry args={[1.24, 0.5]} /><meshBasicMaterial map={plate} toneMapped={false} /></mesh>
+      {digits.map((v, k) => (
+        <group key={k} position={[xk(k), 0.09, 0.046]}>
+          <group rotation-y={(-v * 2 * Math.PI) / 10}>
+            <mesh position={[0, 0.03, 0]}><cylinderGeometry args={[0.062, 0.07, 0.06, 24]} /><meshStandardMaterial color="#14161d" roughness={0.4} metalness={0.3} /></mesh>
+            <mesh position={[0, 0.066, -0.03]}><boxGeometry args={[0.014, 0.014, 0.075]} /><meshStandardMaterial color="#f5f5f4" roughness={0.4} /></mesh>
+          </group>
+          <mesh position={[-0.035, 0.07, 0]} {...hit} onClick={click(k, -1)}><boxGeometry args={[0.07, 0.12, 0.16]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
+          <mesh position={[0.035, 0.07, 0]} {...hit} onClick={click(k, 1)}><boxGeometry args={[0.07, 0.12, 0.16]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
 function CoilView({ d }) {
   const wind = useCanvas(256, 32, (g, w, h) => { g.fillStyle = d.colour ?? '#b86a3a'; g.fillRect(0, 0, w, h); g.fillStyle = '#2a1d16'; for (let x = 0; x < w; x += 5) g.fillRect(x, 0, 2.6, h); });
   const tag = useCanvas(256, 96, (g, w, h) => { g.fillStyle = '#e5e7eb'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.font = 'bold 52px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(d.tag ?? d.name, w / 2, 66); }, [d.tag, d.name]);
@@ -274,7 +307,7 @@ function BridgeView({ d, useStore }) {
   );
 }
 
-const VIEWS = { eliminator: EliminatorView, plugkey: PlugKeyView, rheostat: RheostatView, ammeter: MeterView, voltmeter: MeterView, specimen: SpecimenView, cell: CellView, resbox: ResBoxView, coil: CoilView, galvo: MeterView, bridge: BridgeView };
+const VIEWS = { eliminator: EliminatorView, plugkey: PlugKeyView, rheostat: RheostatView, ammeter: MeterView, voltmeter: MeterView, specimen: SpecimenView, cell: CellView, resbox: ResBoxView, decbox: DecBoxView, coil: CoilView, galvo: MeterView, bridge: BridgeView };
 
 /* ── The leads ───────────────────────────────────────────────────────────────────────────────── */
 

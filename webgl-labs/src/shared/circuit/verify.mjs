@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { solve, diodeIG, mag, phaseDeg, GMIN } from './mna.js';
 import { mulberry32 } from '../numerics.js';
 import { createCircuitBench } from './createCircuitBench.js';
-import { KINDS, LEAD_R, wireR, allTerminals, postWorld, boxR, bridgeF } from './parts.js';
+import { KINDS, LEAD_R, wireR, allTerminals, postWorld, boxR, bridgeF, decR, decMarked } from './parts.js';
 import { needleStep, readNeedle, EYES, PARALLAX_DIV } from './meters.js';
 
 const ok = [];
@@ -309,6 +309,31 @@ function useRows(S, b) { b.useStore.setState({ rows: ['kept'] }); S(); }
   cg().setPart('key', { closed: true }); const I0 = cg().sol.cur['x:R']; cg().advance(600); const I1 = cg().sol.cur['x:R'];
   near(I0, 2 / (2.2 + 3 * LEAD_R), 0.002, 'a cell of 2 V and 0.2 Ω into 2 Ω through three leads gives E/(R + r + leads)'); assert.ok(I1 < 0.9 * I0 && cg().p.c.used > 400, `a cell that has given ${cg().p.c.used.toFixed(0)} C is polarised: the current falls from ${I0.toFixed(3)} to ${I1.toFixed(3)} A`);
   ok.push(`the bridge kit: the null is at 100R/(R + S) with the leads counted and does not move with the e.m.f. (2 V, 6 V), the galvanometer (60 Ω, 600 Ω) or the protective resistance, which only cuts the sensitivity ${(i1 / i2).toFixed(0)}-fold; end resistances shift it as (100ρ + ρβ − α)/(1 + ρ) and interchanging takes them out; a plug box is the coils whose plugs are out, each a little off; a scrape is a step in the wire; a centre-zero needle goes ± for ± current; a cell polarises`);
+}
+/* ── 13 · The galvanometer kit: a decade box, a cell on a switch, a galvanometer whose constants live in its state ─────────────────────────── */
+{
+  const defs = [
+    { id: 'c', kind: 'cell', name: 'Cell', at: [0, 0], options: [{ e: 2.06, r: 0.12 }, { e: 4.11, r: 0.3 }], Q: 3.6e5 },
+    { id: 'key', kind: 'plugkey', name: 'Key', at: [0, 0], contact: 0 },
+    { id: 'rb', kind: 'decbox', name: 'Box', at: [0, 0], decades: [1000, 100, 10, 1], rating: [0.022, 0.07, 0.22, 0.7], contact: 0.004, base: 0.01 },
+    { id: 'g', kind: 'galvo', name: 'Galvanometer', at: [0, 0], Rg: 60, perDiv: 26e-6, zero: 0, gain: 1, prot: 0, ranges: [{ div: 30, fs: 30 }] },
+  ];
+  const B = createCircuitBench({ code: 'gk', seed: 5, register: false, defs }); const gt = () => B.useStore.getState();
+  for (const [a, b] of [['c.+', 'key.1'], ['key.2', 'rb.A'], ['rb.B', 'g.+'], ['g.-', 'c.-']]) gt().connect(a, b);
+  gt().setPart('rb', { digits: [3, 0, 0, 0] }); gt().setPart('key', { closed: true });
+  const Rd = decR(defs[2], [3, 0, 0, 0]); near(Rd, 3000 * (1 + (defs[2].err ?? [0.004 * Math.sin(2.1 * 0 + 0.7 + 4)])[0]) + 0.01 + 4 * 0.004, 1e-9, 'a decade box is its digits times its coils (a little off) plus a few milliohms for every dial');
+  assert.equal(decMarked(defs[2], [3, 4, 5, 6]), 3456, 'and what its dials say is the plain sum');
+  gt().advance(8); const I = 2.06 / (Rd + 60 + 0.12 + 4 * LEAD_R); near(gt().sol.cur['rb:R'], I, 1e-8, 'in a loop it carries E / (R + G + r + leads)');
+  near(gt().p.g.target, I / 26e-6, 0.002, 'and the galvanometer, with its current per division in its state, stands at I / k');
+  /* the constants live in the state: change them and the same circuit gives another needle */
+  const keep = gt().p.g; B.useStore.setState({ p: { ...gt().p, g: { ...keep, Rg: 120, perDiv: 52e-6 } } }); gt().advance(8);
+  near(gt().p.g.target, (2.06 / (Rd + 120 + 0.12 + 4 * LEAD_R)) / 52e-6, 0.002, 'a galvanometer of 120 Ω and 52 µA a division takes its place when its state says so');
+  /* a cell on a switch is another cell */
+  gt().setPart('c', { k: 1 }); gt().advance(8); near(gt().sol.cur['rb:R'], 4.11 / (Rd + 120 + 0.3 + 4 * LEAD_R), 1e-8, 'a cell chosen from the shelf has its own e.m.f. and internal resistance');
+  /* a dial overloaded: the ×1 coils are rated for 0.7 A */
+  gt().setPart('rb', { digits: [0, 0, 0, 5] }); gt().advance(1);
+  assert.ok(gt().p.g.burnt || gt().incidents.some((i) => /overload-rb|burnt-g/.test(i.key)), 'five ohms of box and 4 V across a galvanometer: something gives');
+  ok.push('the galvanometer kit: a decade box is its digits times its coils plus the contacts of its dials; a loop through it carries E / (R + G + r + leads); a galvanometer\'s resistance and current per division live in its state; a cell chosen from the shelf has its own e.m.f. and r; too little R burns the galvanometer');
 }
 function nullOf(A) { return A.nullAt(); }
 

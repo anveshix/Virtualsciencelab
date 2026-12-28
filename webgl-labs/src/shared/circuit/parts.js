@@ -41,7 +41,7 @@ export function heatWire(w, P, T, dt) {
 function meterAdvance(burnAt) {
   return (d, s, c) => {
     const dial = KINDS[d.kind].dial(d, s);
-    const q = KINDS[d.kind].quantity(d, c);
+    const q = KINDS[d.kind].quantity(d, c, s);
     const per = dial.centre ? dial.div / 2 : dial.div; const mid = dial.centre ? dial.div / 2 : 0;     // divisions either side of the zero, and where the zero is
     const target = s.burnt ? mid : mid + (s.gain * q * per) / dial.fs + s.zero;
     let { over, hit, zero, burnt } = s;
@@ -68,6 +68,17 @@ export function boxR(d, plugs) {
   let R = 0.01; plugs.forEach((inn, k) => { R += inn ? 0.002 + (d.dirty?.[k] ?? 0) : d.coils[k] * (1 + err[k]); });
   return R;
 }
+
+/**
+ * The resistance of a decade box: each dial selects `digit` coils of its decade, each coil a little off its marking, and every dial's contact adds a few milliohms
+ * (a dirty one more). `decMarked` is what the dials say.
+ */
+export function decR(d, digits) {
+  const err = d.err ?? d.decades.map((_, k) => 0.004 * Math.sin(2.1 * k + 0.7 + d.decades.length));
+  let R = d.base ?? 0.01; digits.forEach((v, k) => { R += v * d.decades[k] * (1 + err[k]) + (d.contact ?? 0.004) + (d.dirty?.[k] ?? 0); });
+  return R;
+}
+export const decMarked = (d, digits) => digits.reduce((a, v, k) => a + v * d.decades[k], 0);
 /** How much of the wire's resistance lies to the left of a point x (0…1): x, but for a slight unevenness of the wire and a step where it has been scraped. */
 export function bridgeF(d, x, scars = []) {
   const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -143,8 +154,8 @@ export const KINDS = {
   cell: {
     terms: { '+': 'positive terminal (brass cap)', '-': 'negative terminal (zinc case)' },
     posts: { '+': [-0.12, 0.3, 0.0], '-': [0.12, 0.3, 0.0] },
-    init: () => ({ used: 0 }),
-    elements: (d, s, n) => [{ tag: 'E', type: 'V', a: n('~e'), b: n('-'), e: d.e * (1 - 0.3 * Math.min(1, s.used / d.Q) ** 1.5) }, Z('r', n('~e'), n('+'), d.r)],
+    init: () => ({ used: 0, k: 0 }),
+    elements: (d, s, n) => { const o = d.options ? d.options[s.k] : d; return [{ tag: 'E', type: 'V', a: n('~e'), b: n('-'), e: o.e * (1 - 0.3 * Math.min(1, s.used / d.Q) ** 1.5) }, Z('r', n('~e'), n('+'), o.r)]; },
     advance: (d, s, c) => ({ ...s, used: s.used + Math.abs(c.cur('E')) * c.dt }),
   },
 
@@ -157,6 +168,19 @@ export const KINDS = {
     advance(d, s, c) {
       const I = Math.abs(c.cur('R'));
       if (I > d.rating && !s.warned) { c.event(`overload-${d.id}`, `The coils of the ${d.name.toLowerCase()} are carrying ${I.toFixed(2)} A: more than their rating. They would heat, and their resistance would drift. Use a larger resistance in the box, or a smaller supply.`, {}); return { ...s, warned: true }; }
+      return s;
+    },
+  },
+
+  /** A decade resistance box: dials of ten steps each (×1000, ×100, ×10, ×1…), the box being the sum of what the dials say, a little off, and a few milliohms of contact per dial. */
+  decbox: {
+    terms: { A: 'terminal A', B: 'terminal B' },
+    posts: { A: [-0.62, 0.1, 0.2], B: [0.62, 0.1, 0.2] },
+    init: (d) => ({ digits: d.decades.map(() => 0), warned: false }),
+    elements: (d, s, n) => [Z('R', n('A'), n('B'), decR(d, s.digits))],
+    advance(d, s, c) {
+      const I = Math.abs(c.cur('R')); const lim = Math.min(...s.digits.map((v, k) => (v > 0 ? d.rating[k] : Infinity)));
+      if (I > lim && !s.warned) { c.event(`overload-${d.id}`, `The coils of the ${d.name.toLowerCase()} are carrying ${I.toFixed(3)} A: more than the dial in use is rated for (${lim} A). They would heat, and their resistance would drift. Use a higher dial setting, or a smaller supply.`, {}); return { ...s, warned: true }; }
       return s;
     },
   },
@@ -176,10 +200,10 @@ export const KINDS = {
   galvo: {
     terms: { '+': 'terminal (red): the needle goes to the right for current entering here', '-': 'terminal (black)' },
     posts: { '+': [-0.13, 0.06, 0.15], '-': [0.13, 0.06, 0.15] },
-    init: (d, rng) => ({ ...meterState(d, rng), prot: d.prot > 0 }),
-    elements: (d, s, n) => [Z('R', n('+'), n('-'), s.burnt ? OPEN : d.Rg + (s.prot ? d.prot : 0))],
+    init: (d, rng) => ({ ...meterState(d, rng), prot: d.prot > 0, Rg: d.Rg, perDiv: d.perDiv }),
+    elements: (d, s, n) => [Z('R', n('+'), n('-'), s.burnt ? OPEN : s.Rg + (s.prot ? d.prot : 0))],
     dial: (d) => ({ ...d.ranges[0], lc: lcOfRange(d.ranges[0]), unit: 'div', centre: Boolean(d.ranges[0].centre) }),
-    quantity: (d, c) => c.cur('R') / d.perDiv,
+    quantity: (d, c, s) => c.cur('R') / s.perDiv,
     advance: meterAdvance(15),
   },
 

@@ -254,6 +254,29 @@ function DecBoxView({ d, useStore }) {
   );
 }
 
+/** A shunt board: a ruler along the front edge (0 at the fixed clamp), the sliding clamp wherever the wire's length has put it, the spool's wire between them. */
+function ShuntBoardView({ d, useStore }) {
+  const L = useStore((s) => s.p[d.id].L); const which = useStore((s) => s.p[d.id].which);
+  const w = d.spools[which]; const maxCm = d.maxCm ?? 50; const x0 = -0.5; const x1 = x0 + L * 100 * 0.02;
+  const ruler = useCanvas(1040, 64, (g, W, H) => {
+    g.fillStyle = '#e9e0c5'; g.fillRect(0, 0, W, H); g.fillStyle = '#111'; g.textAlign = 'center'; g.font = 'bold 24px system-ui, sans-serif';
+    for (let cm = 0; cm <= maxCm; cm += 1) { const x = 20 + 20 * cm; g.fillRect(x - 1, 0, 2, cm % 5 === 0 ? 30 : 16); if (cm % 5 === 0) g.fillText(String(cm), x, 56); }
+  }, [maxCm]);
+  const tag = useCanvas(512, 64, (g, W, H) => { g.fillStyle = '#e5e7eb'; g.fillRect(0, 0, W, H); g.fillStyle = '#111'; g.font = 'bold 30px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(w.tag, W / 2, 44); }, [w.tag]);
+  const r = Math.max(0.008, Math.min(0.03, w.d * 9));
+  return (
+    <group>
+      <mesh position={[0, 0.035, 0]}><boxGeometry args={[1.4, 0.07, 0.46]} /><meshStandardMaterial color="#5b3a22" roughness={0.7} /></mesh>
+      <mesh position={[0, 0.0715, 0.15]} rotation-x={-Math.PI / 2}><planeGeometry args={[1.04, 0.065]} /><meshBasicMaterial map={ruler} toneMapped={false} /></mesh>
+      <mesh position={[0.42, 0.0715, -0.15]} rotation-x={-Math.PI / 2}><planeGeometry args={[0.5, 0.0625]} /><meshBasicMaterial map={tag} toneMapped={false} /></mesh>
+      <mesh position={[(x0 + x1) / 2, 0.125, 0]} rotation-z={Math.PI / 2}><cylinderGeometry args={[r, r, Math.max(0.004, x1 - x0), 14]} /><meshStandardMaterial color={w.colour} metalness={0.7} roughness={0.35} /></mesh>
+      {[x0, x1].map((x, i) => <mesh key={i} position={[x, 0.115, 0]}><boxGeometry args={[0.05, 0.09, 0.12]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.3} /></mesh>)}
+      <mesh position={[(-0.62 + x0) / 2, 0.1, 0.06]}><boxGeometry args={[Math.abs(x0 + 0.62), 0.016, 0.04]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.3} /></mesh>
+      <mesh position={[(0.62 + x1) / 2, 0.1, 0.06]}><boxGeometry args={[Math.max(0.01, 0.62 - x1), 0.016, 0.04]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.3} /></mesh>
+    </group>
+  );
+}
+
 function CoilView({ d }) {
   const wind = useCanvas(256, 32, (g, w, h) => { g.fillStyle = d.colour ?? '#b86a3a'; g.fillRect(0, 0, w, h); g.fillStyle = '#2a1d16'; for (let x = 0; x < w; x += 5) g.fillRect(x, 0, 2.6, h); });
   const tag = useCanvas(256, 96, (g, w, h) => { g.fillStyle = '#e5e7eb'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.font = 'bold 52px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(d.tag ?? d.name, w / 2, 66); }, [d.tag, d.name]);
@@ -307,7 +330,7 @@ function BridgeView({ d, useStore }) {
   );
 }
 
-const VIEWS = { eliminator: EliminatorView, plugkey: PlugKeyView, rheostat: RheostatView, ammeter: MeterView, voltmeter: MeterView, specimen: SpecimenView, cell: CellView, resbox: ResBoxView, decbox: DecBoxView, coil: CoilView, galvo: MeterView, bridge: BridgeView };
+const VIEWS = { eliminator: EliminatorView, plugkey: PlugKeyView, rheostat: RheostatView, ammeter: MeterView, voltmeter: MeterView, specimen: SpecimenView, cell: CellView, resbox: ResBoxView, decbox: DecBoxView, shuntwire: ShuntBoardView, coil: CoilView, galvo: MeterView, bridge: BridgeView };
 
 /* ── The leads ───────────────────────────────────────────────────────────────────────────────── */
 

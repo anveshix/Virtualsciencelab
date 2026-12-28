@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { solve, diodeIG, mag, phaseDeg, GMIN } from './mna.js';
 import { mulberry32 } from '../numerics.js';
 import { createCircuitBench } from './createCircuitBench.js';
-import { KINDS, LEAD_R, wireR, allTerminals, postWorld, boxR, bridgeF, decR, decMarked } from './parts.js';
+import { KINDS, LEAD_R, wireR, shuntR, allTerminals, postWorld, boxR, bridgeF, decR, decMarked } from './parts.js';
 import { needleStep, readNeedle, EYES, PARALLAX_DIV } from './meters.js';
 
 const ok = [];
@@ -334,6 +334,46 @@ function useRows(S, b) { b.useStore.setState({ rows: ['kept'] }); S(); }
   gt().setPart('rb', { digits: [0, 0, 0, 5] }); gt().advance(1);
   assert.ok(gt().p.g.burnt || gt().incidents.some((i) => /overload-rb|burnt-g/.test(i.key)), 'five ohms of box and 4 V across a galvanometer: something gives');
   ok.push('the galvanometer kit: a decade box is its digits times its coils plus the contacts of its dials; a loop through it carries E / (R + G + r + leads); a galvanometer\'s resistance and current per division live in its state; a cell chosen from the shelf has its own e.m.f. and r; too little R burns the galvanometer');
+}
+/* ── 14 · Heavy leads and a shunt board: what a fraction of an ohm is made of ───────────────────────────────────────────────────────────────── */
+{
+  const spools = { m: { rho: 4.4e-7, alpha: 1e-5, d: 1.219e-3, h: 15, eps: 0.3, rhoM: 8400, cp: 410 }, c: { rho: 1.72e-8, alpha: 3.9e-3, d: 0.457e-3, h: 15, eps: 0.3, rhoM: 8960, cp: 385 } };
+  const defs = [
+    { id: 'c', kind: 'cell', name: 'Cell', at: [0, 0], e: 2, r: 0.1, Q: 3.6e5 },
+    { id: 'w', kind: 'shuntwire', name: 'Shunt board', at: [0, 0], spools, contact: 0.004, link: 0.002 },
+  ];
+  const run = (leadR) => {
+    const B = createCircuitBench({ code: `sw${leadR}`, seed: 9, register: false, defs, leadR }); const g = () => B.useStore.getState();
+    g().connect('c.+', 'w.A'); g().connect('w.B', 'c.-'); g().setPart('w', { L: 0.05, which: 'm' }); return g();
+  };
+  const thin = run(LEAD_R); const thick = run(0.003);
+  const board = shuntR(defs[1], { which: 'm', L: 0.05, T: 25 });
+  near(thin.sol.src, 2 / (0.1 + board + 2 * LEAD_R), 1e-9, 'two leads of the default 20 mΩ are in the loop with the board');
+  near(thick.sol.src, 2 / (0.1 + board + 2 * 0.003), 1e-9, 'the same loop with heavy leads (a bench option) carries what Ohm says it should');
+  assert.ok(thick.sol.src > thin.sol.src * 1.15, 'heavy leads make a loop of a fraction of an ohm carry far more');
+  near(board, wireR({ rho: 4.4e-7, alpha: 1e-5, d: 1.219e-3, L: 0.05 }, 25) + 2 * 0.004 + 0.002, 1e-12, 'a shunt board is the wire at its temperature plus two clamps and a strip');
+  /* a copper wire in a current warms and gains resistance, a manganin one does not */
+  const defsHot = defs.map((d) => (d.id === 'c' ? { ...d, r: 1 } : d));   // a cell with an ohm in it: an ampere or two, not a dozen
+  const hot = (which) => { const B = createCircuitBench({ code: `h${which}`, seed: 9, register: false, defs: defsHot, leadR: 0.003 }); const g = () => B.useStore.getState(); g().connect('c.+', 'w.A'); g().connect('w.B', 'c.-'); g().setPart('w', { L: 0.3, which }); const R0 = shuntR(defs[1], g().p.w); g().advance(200); return { dT: g().p.w.T - 25, dR: shuntR(defs[1], g().p.w) / R0 - 1 }; };
+  const cu = hot('c'); const mn = hot('m');
+  assert.ok(cu.dT > 5 && cu.dR > 0.01, `a copper wire warms (${cu.dT.toFixed(1)} K) and gains ${(cu.dR * 100).toFixed(1)} %`); assert.ok(mn.dR < 3e-4, `manganin gains ${(mn.dR * 100).toFixed(3)} % in the same current`);
+  ok.push('heavy leads (a bench option): a loop of a fraction of an ohm carries E / (r + board + 2 leads) with the leads that were asked for; a shunt board is its wire at its temperature plus two clamps and a strip; copper in a current warms and gains resistance, manganin does not');
+}
+/* ── 15 · A needle that wants to be past its stop is against the stop — tapped or not ───────────────────────────────────────────────────────── */
+{
+  const defs = [
+    { id: 'c', kind: 'cell', name: 'Cell', at: [0, 0], options: [{ e: 2.06, r: 0.12 }], Q: 3.6e5 },
+    { id: 'rb', kind: 'decbox', name: 'Box', at: [0, 0], decades: [1000, 100, 10, 1], rating: [0.022, 0.07, 0.22, 0.7], contact: 0, base: 0, err: [0, 0, 0, 0] },
+    { id: 'g', kind: 'galvo', name: 'Galvanometer', at: [0, 0], Rg: 60, perDiv: 26e-6, zero: 0, gain: 1, prot: 0, ranges: [{ div: 30, fs: 30 }] },
+  ];
+  const B = createCircuitBench({ code: 'stop', seed: 3, register: false, defs }); const gt = () => B.useStore.getState();
+  for (const [a, b] of [['c.+', 'rb.A'], ['rb.B', 'g.+'], ['g.-', 'c.-']]) gt().connect(a, b);
+  gt().setPart('rb', { digits: [2, 3, 4, 0] }); gt().advance(10);
+  const want = gt().p.g.target; assert.ok(want > 1.06 * 30 && want < 1.6 * 30, `the current asks for ${want.toFixed(1)} divisions of a 30-division scale: past the stop, short of bending the needle`);
+  near(gt().p.g.theta, 1.06 * 30, 1e-6, 'the needle stands against the stop');
+  gt().tapMeter('g'); near(gt().p.g.theta, 1.06 * 30, 1e-6, 'and a tap on the case does not take it through the stop');
+  assert.equal(gt().readDial('g').stop, 'high', 'which the reading says');
+  ok.push('a needle driven past its stop stands against it, and a tap on the case does not carry it through (it did: a tapped needle used to jump to where it wanted to be, a few divisions beyond the end of the scale)');
 }
 function nullOf(A) { return A.nullAt(); }
 

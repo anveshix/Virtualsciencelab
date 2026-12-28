@@ -6,7 +6,7 @@ import { solve } from './mna.js';
 import { KINDS, LEAD_R, nodeName } from './parts.js';
 
 /** The netlist: every terminal and every internal point gets a node; every lead is a short length of copper with a resistance; the negative of the first source is the reference. */
-export function buildNet(defs, p, leads) {
+export function buildNet(defs, p, leads, leadR = LEAD_R) {
   const index = new Map(); let count = 1;
   const node = (name) => { if (!index.has(name)) { index.set(name, count); count += 1; } return index.get(name); };
   const els = [];
@@ -15,7 +15,7 @@ export function buildNet(defs, p, leads) {
     for (const t of Object.keys(kind.terms)) node(nodeName(d.id, t));
     for (const e of kind.elements(d, p[d.id], (t) => node(nodeName(d.id, t)))) els.push({ ...e, id: `${d.id}:${e.tag}`, part: d.id });
   }
-  for (const L of leads) els.push({ id: `lead${L.id}`, type: 'Z', a: node(L.a), b: node(L.b), zr: LEAD_R, zi: 0 });
+  for (const L of leads) els.push({ id: `lead${L.id}`, type: 'Z', a: node(L.a), b: node(L.b), zr: leadR, zi: 0 });
   const src = els.find((e) => e.type === 'V');
   const g = src ? src.b : 0;
   const swap = (x) => (x === g ? 0 : x === 0 ? g : x);                   // the reference is node 0 by convention
@@ -25,8 +25,8 @@ export function buildNet(defs, p, leads) {
 }
 
 /** Solve a bench. `node` maps every terminal's name to its potential relative to the source's negative terminal; `cur` every element's current, a → b; `src` is the current the first source is delivering. */
-export function solveBench(defs, p, leads) {
-  const net = buildNet(defs, p, leads);
+export function solveBench(defs, p, leads, leadR = LEAD_R) {
+  const net = buildNet(defs, p, leads, leadR);
   const r = solve(net);
   if (!r.ok) return { ok: false, node: {}, cur: {}, vd: {}, src: 0, iters: 0 };
   const node = {}; for (const [name, k] of Object.entries(net.names)) node[name] = r.v[k];

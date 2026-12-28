@@ -31,8 +31,11 @@ export function needleStep(st, target, dt, n, { zeta = 0.85, w0 = 5.5, stick = 0
 /** Is the needle still settling? (A reading taken now is a reading of a moving needle.) */
 export const moving = (st, target) => Math.abs(st.vel) > 0.35 || Math.abs(target - st.theta) > 0.25;
 
-/** A tap on the case: the needle jumps free of its jewels and settles on the target to within a few hundredths of a division. */
-export function tap(st, target, rng) { return { theta: target + 0.03 * gaussian(rng), vel: 0 }; }
+/** A tap on the case: the needle jumps free of its jewels and settles on the target to within a few hundredths of a division (or against its stop, if the target is beyond it). */
+export function tap(st, target, rng, n) {
+  const theta = target + 0.03 * gaussian(rng);
+  return { theta: n ? Math.min(STOP_HI * n, Math.max(STOP_LO * n, theta)) : theta, vel: 0 };   // a tapped needle that wants to be past a stop is against the stop: it cannot go through it
+}
 
 /**
  * What the student takes from the scale. The eye sees the needle displaced by parallax if it is not in line (the needle is read against its own image in a

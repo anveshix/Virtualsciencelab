@@ -11,7 +11,7 @@
 import { create } from 'zustand';
 import { mulberry32 } from '../numerics.js';
 import { createMachine } from '../machine/machine.js';
-import { KINDS, allTerminals } from './parts.js';
+import { KINDS, LEAD_R, allTerminals } from './parts.js';
 import { solveBench, stepParts, POST_LEADS, leadsAt } from './net.js';
 import { tap, readNeedle, STOP_LO, STOP_HI } from './meters.js';
 
@@ -29,8 +29,9 @@ export const MACHINE = {
 const LIVE_A = 1e-6;                                     // below a microampere nothing is flowing
 
 export function createCircuitBench({
-  code, seed, defs, speed = 4, register = true, fresh = () => ({}), extend = () => ({}), keep = [],
+  code, seed, defs, speed = 4, register = true, fresh = () => ({}), extend = () => ({}), keep = [], leadR = LEAD_R,
 }) {
+  const solve = (p, leads) => solveBench(defs, p, leads, leadR);
   let rng = mulberry32(seed);
   const rnd = () => rng();
   const machine = createMachine(MACHINE, { register, warn: () => {} });
@@ -47,7 +48,7 @@ export function createCircuitBench({
   const useStore = create((set, get) => {
     const commit = (patch, msg = null) => set((s) => {
       const n = { ...s, ...patch };
-      const sol = solveBench(defs, n.p, n.leads);
+      const sol = solve(n.p, n.leads);
       sync(sol);
       return { ...patch, sol, power: machine.state, acts: s.acts + 1, message: msg ? { ...msg, at: s.acts + 1 } : null };
     });
@@ -55,7 +56,7 @@ export function createCircuitBench({
     const baseState = () => {
       machine.reset();
       const p = initialParts();
-      return { p, leads: [], leadSeq: 1, sel: { a: '', b: '' }, t: 0, incidents: [], eye: 'centre', message: null, acts: 0, power: machine.state, ...fresh(rnd), sol: solveBench(defs, p, []) };
+      return { p, leads: [], leadSeq: 1, sel: { a: '', b: '' }, t: 0, incidents: [], eye: 'centre', message: null, acts: 0, power: machine.state, ...fresh(rnd), sol: solve(p, []) };
     };
     const api = { set, get, commit, say, rnd, defs, part, terminals, label, machine };
 
@@ -69,10 +70,10 @@ export function createCircuitBench({
         const steps = Math.max(1, Math.ceil(total / 0.1)); const h = total / steps;
         let p = s.p; const events = [];
         for (let i = 0; i < steps; i += 1) {
-          const r = stepParts(defs, p, solveBench(defs, p, s.leads), h, rnd);
+          const r = stepParts(defs, p, solve(p, s.leads), h, rnd);
           p = r.p; events.push(...r.events);
         }
-        const sol = solveBench(defs, p, s.leads);
+        const sol = solve(p, s.leads);
         sync(sol);
         /* A failure is an event whenever it happens (a part that is replaced can fail again); a warning is told once. */
         const news = events.filter((e) => e.trip || !s.incidents.some((i) => i.key === e.key));
@@ -119,7 +120,7 @@ export function createCircuitBench({
       /** Take a plug out of a resistance box, or put it back: a plug in short-circuits its coil. */
       togglePlug: (id, k, to) => { const s = get(); const ps = s.p[id]; if (!ps?.plugs) return; const plugs = ps.plugs.map((v, i) => (i === Number(k) ? (to === undefined ? !v : Boolean(to)) : v)); get().setPart(id, { plugs }); },
       /** A tap on the case frees a needle held by its pivots. */
-      tapMeter: (id) => { const s = get(); const ps = s.p[id]; commit({ p: { ...s.p, [id]: { ...ps, ...tap(ps, ps.target ?? 0, rnd) } } }, { key: 'tapped', tone: 'info', title: 'You tapped the case', detail: 'The needle is free of its jewels and has settled where the current puts it.' }); },
+      tapMeter: (id) => { const s = get(); const ps = s.p[id]; const n = KINDS[part(id).kind].dial(part(id), ps).div; commit({ p: { ...s.p, [id]: { ...ps, ...tap(ps, ps.target ?? 0, rnd, n) } } }, { key: 'tapped', tone: 'info', title: 'You tapped the case', detail: 'The needle is free of its jewels and has settled where the current puts it.' }); },
       /** Put right what has failed: a new fuse, a new meter. Whatever caused it is still there. */
       replace: () => {
         const s = get();

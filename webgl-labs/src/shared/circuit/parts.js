@@ -27,6 +27,12 @@ const cap = (x, n) => Math.min(Math.max(x, 0), n);
 /** The resistance of a specimen wire at temperature T: ρ₂₀ (1 + α (T − 20)) L / (π d² / 4), with d the diameter that goes into the resistance (what the gauge finds is that, give or take the wire's own unevenness). */
 export const wireR = (w, T) => ((w.rho * w.L) / ((Math.PI * w.d * w.d) / 4)) * (1 + w.alpha * (T - 20));
 
+/**
+ * A shunt board: a wire of one of the spools on the shelf, as long as the right-hand clamp has been set (`L`, metres), between two brass clamps, each of which adds a few
+ * milliohms where it grips, and the strips that join the clamps to the binding posts. Its resistance is that of the wire at its temperature plus all that.
+ */
+export const shuntR = (d, s) => { const w = d.spools[s.which]; return wireR({ rho: w.rho, alpha: w.alpha, d: w.d, L: s.L }, s.T) + 2 * d.contact + d.link; };
+
 /** A long thin wire in still air for `dt` seconds with `P` watts in it: it heads for the temperature at which what it loses (convection h ΔT, and radiation if it is oxidised) equals P, with the time constant of its own heat capacity. */
 export function heatWire(w, P, T, dt) {
   const q = P / (Math.PI * w.d * w.L);                                     // W per m² of the wire's skin
@@ -231,6 +237,18 @@ export const KINDS = {
       const I = Math.abs(c.cur('wA')); const Rw = d.Rw * (1 + d.alpha * (s.T - 20)); const P = I * I * Rw;
       if (I > d.rating) c.event(`overload-${d.id}`, `The bridge wire is carrying ${I.toFixed(2)} A and is getting hot: its resistance is rising. Use a smaller voltage, or a larger resistance from the box.`, {});
       return { ...s, T: heatWire({ d: d.d, L: d.L, h: d.h, eps: d.eps, rhoM: d.rhoM, cp: d.cp }, P, s.T, c.dt) };
+    },
+  },
+
+  /** A shunt board: a spool's wire between a fixed clamp and a sliding one — its length is what the student sets — with a few milliohms at each clamp and a strip to each binding post. */
+  shuntwire: {
+    terms: { A: 'left binding post', B: 'right binding post' },
+    posts: { A: [-0.62, 0.12, 0.06], B: [0.62, 0.12, 0.06] },
+    init: (d) => ({ which: Object.keys(d.spools)[0], cm: 0, L: 0.0005, T: AMBIENT_C }),
+    elements: (d, s, n) => [Z('W', n('A'), n('B'), shuntR(d, s))],
+    advance(d, s, c) {
+      const w = d.spools[s.which]; const I = c.cur('W'); const P = I * I * wireR({ rho: w.rho, alpha: w.alpha, d: w.d, L: s.L }, s.T);   // the wire's own share: the clamps are brass blocks
+      return { ...s, T: heatWire({ d: w.d, L: Math.max(s.L, 0.01), h: w.h, eps: w.eps, rhoM: w.rhoM, cp: w.cp }, P, s.T, c.dt), P };
     },
   },
 

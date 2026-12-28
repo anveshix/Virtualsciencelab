@@ -1,0 +1,233 @@
+/**
+ * The circuit bench in three dimensions, drawn from the same physical state the solver works on: the plug in or out, the knob of the eliminator, the slider
+ * on its rod, the needle of each meter at the angle the needle model has given it, the wire on its board, and every lead the student has fixed, each one a length of
+ * copper that droops between its two posts. A binding post is a button: click one and then another, and a lead joins them. One scene unit is about 0.5 m.
+ */
+import { useEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { useFrame, useThree } from '@react-three/fiber';
+import { Studio } from '../three/Studio.jsx';
+import { KINDS, postWorld, postsOf, nodeName } from './parts.js';
+import { FACE, paintFace } from './dial.js';
+import { angleOf } from './meters.js';
+
+const BRASS = '#c9a24a'; const STEEL = '#b4bcc8'; const DARK = '#1b2330';
+const LEAD_COLOURS = ['#2563eb', '#16a34a', '#eab308', '#e5e7eb', '#a855f7', '#f97316'];
+
+export function canvasTexture(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); if (g) draw(g, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+const useCanvas = (w, h, draw, deps = []) => useMemo(() => canvasTexture(w, h, draw), deps); // eslint-disable-line react-hooks/exhaustive-deps
+
+/* ── A binding post, which is also a button ──────────────────────────────────────────────────── */
+function Post({ name, position, term, useStore }) {
+  const picked = useStore((s) => s.sel.a === name);
+  const n = useStore((s) => s.leads.reduce((k, l) => k + (l.a === name || l.b === name ? 1 : 0), 0));
+  const cap = term === '+' ? '#dc2626' : term === '-' ? '#111827' : n ? '#38bdf8' : '#e5e7eb';
+  return (
+    <group position={position}>
+      <mesh position={[0, -0.025, 0]}><cylinderGeometry args={[0.03, 0.036, 0.05, 20]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.28} /></mesh>
+      <mesh position={[0, 0.012, 0]}><cylinderGeometry args={[0.032, 0.032, 0.034, 20]} /><meshStandardMaterial color={cap} roughness={0.5} emissive={picked ? '#38bdf8' : '#000000'} emissiveIntensity={picked ? 1.1 : 0} /></mesh>
+      <mesh
+        onClick={(e) => { e.stopPropagation(); useStore.getState().selectPost(name); }}
+        onPointerOver={(e) => { e.stopPropagation(); document.body.style.cursor = 'pointer'; }}
+        onPointerOut={() => { document.body.style.cursor = ''; }}
+      >
+        <sphereGeometry args={[0.1, 12, 8]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      {picked ? <mesh position={[0, 0.045, 0]} rotation-x={Math.PI / 2}><torusGeometry args={[0.055, 0.007, 8, 28]} /><meshBasicMaterial color="#38bdf8" /></mesh> : null}
+    </group>
+  );
+}
+
+/* ── The parts ───────────────────────────────────────────────────────────────────────────────── */
+
+function EliminatorView({ d, useStore }) {
+  const k = useStore((s) => s.p[d.id].k); const blown = useStore((s) => s.p[d.id].blown); const live = useStore((s) => s.sol.src > 1e-6);
+  const label = useCanvas(512, 128, (g, w, h) => {
+    g.fillStyle = '#10151f'; g.fillRect(0, 0, w, h); g.fillStyle = '#e5e7eb'; g.textAlign = 'center'; g.font = 'bold 26px system-ui, sans-serif'; g.fillText('BATTERY ELIMINATOR', w / 2, 38);
+    g.font = '20px system-ui, sans-serif'; g.fillStyle = '#9ca3af'; g.fillText(`DC ${d.volts.join(' · ')} V  ·  fuse ${d.fuse} A`, w / 2, 78);
+    g.fillStyle = '#dc2626'; g.fillText('+', w / 2 - 110, 112); g.fillStyle = '#e5e7eb'; g.fillText('−', w / 2 + 110, 112);
+  }, [d.volts.join(), d.fuse]);
+  return (
+    <group scale={0.8}>
+      <mesh position={[0, 0.14, 0]}><boxGeometry args={[1.0, 0.28, 0.62]} /><meshStandardMaterial color="#2a3446" roughness={0.6} metalness={0.2} /></mesh>
+      <mesh position={[0, 0.2, 0.311]}><planeGeometry args={[0.78, 0.2]} /><meshBasicMaterial map={label} toneMapped={false} /></mesh>
+      <group position={[-0.28, 0.285, -0.04]} rotation-y={(k - (d.volts.length - 1) / 2) * 0.9}>
+        <mesh><cylinderGeometry args={[0.085, 0.095, 0.05, 28]} /><meshStandardMaterial color="#111827" roughness={0.4} /></mesh>
+        <mesh position={[0, 0.03, 0.045]}><boxGeometry args={[0.012, 0.012, 0.09]} /><meshBasicMaterial color="#fbbf24" /></mesh>
+      </group>
+      <mesh position={[0.3, 0.29, -0.1]}><sphereGeometry args={[0.022, 12, 10]} /><meshBasicMaterial color={live ? '#4ade80' : '#14532d'} toneMapped={false} /></mesh>
+      <mesh position={[0.3, 0.285, 0.06]}><cylinderGeometry args={[0.05, 0.05, 0.03, 20]} /><meshStandardMaterial color={blown ? '#450a0a' : '#92400e'} roughness={0.5} /></mesh>
+    </group>
+  );
+}
+
+function PlugKeyView({ d, useStore }) {
+  const plug = useRef(); const closed = useStore((s) => s.p[d.id].closed);
+  useFrame(() => { if (plug.current) { const y = closed ? 0.12 : 0.27; plug.current.position.y += (y - plug.current.position.y) * 0.3; } });
+  return (
+    <group>
+      <mesh position={[0, 0.025, 0]}><boxGeometry args={[0.62, 0.05, 0.3]} /><meshStandardMaterial color="#5b3a22" roughness={0.7} /></mesh>
+      {[-1, 1].map((sgn) => <mesh key={sgn} position={[sgn * 0.2, 0.08, 0]}><boxGeometry args={[0.22, 0.06, 0.2]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.3} /></mesh>)}
+      <group ref={plug} position={[0, 0.27, 0]}>
+        <mesh><cylinderGeometry args={[0.045, 0.03, 0.1, 18]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.28} /></mesh>
+        <mesh position={[0, 0.09, 0]}><cylinderGeometry args={[0.055, 0.055, 0.08, 18]} /><meshStandardMaterial color="#111827" roughness={0.5} /></mesh>
+      </group>
+    </group>
+  );
+}
+
+function RheostatView({ d, useStore }) {
+  const slide = useRef(); const coil = useRef();
+  const winding = useCanvas(512, 32, (g, w, h) => { g.fillStyle = '#b86a3a'; g.fillRect(0, 0, w, h); g.fillStyle = '#3b2a20'; for (let x = 0; x < w; x += 6) g.fillRect(x, 0, 3.4, h); });
+  useFrame(() => {
+    const s = useStore.getState(); const ps = s.p[d.id];
+    if (slide.current) slide.current.position.x += ((-0.65 + 1.3 * ps.x) - slide.current.position.x) * 0.4;
+    if (coil.current) coil.current.emissiveIntensity = Math.min(1.4, ps.hot * 0.9);
+  });
+  return (
+    <group scale={0.75}>
+      <mesh position={[0, 0.03, 0]}><boxGeometry args={[1.78, 0.06, 0.26]} /><meshStandardMaterial color="#3a4660" roughness={0.6} /></mesh>
+      <mesh position={[0, 0.17, 0]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.095, 0.095, 1.34, 32]} /><meshStandardMaterial map={winding} roughness={0.55} emissive="#ff4d12" emissiveIntensity={0} ref={coil} /></mesh>
+      {[-0.86, 0.86].map((x) => <mesh key={x} position={[x, 0.14, 0]}><boxGeometry args={[0.07, 0.2, 0.2]} /><meshStandardMaterial color={STEEL} metalness={0.85} roughness={0.35} /></mesh>)}
+      <mesh position={[0, 0.5, -0.02]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.013, 0.013, 1.72, 12]} /><meshStandardMaterial color={STEEL} metalness={0.9} roughness={0.25} /></mesh>
+      <mesh position={[0.78, 0.4, -0.02]}><boxGeometry args={[0.05, 0.22, 0.05]} /><meshStandardMaterial color={STEEL} metalness={0.85} roughness={0.35} /></mesh>
+      <group ref={slide} position={[-0.65 + 1.3 * d.x0, 0, 0]}>
+        <mesh position={[0, 0.5, -0.02]}><boxGeometry args={[0.1, 0.07, 0.07]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.3} /></mesh>
+        <mesh position={[0, 0.33, -0.02]}><boxGeometry args={[0.012, 0.32, 0.012]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.3} /></mesh>
+        <mesh position={[0, 0.5, 0.05]}><boxGeometry args={[0.08, 0.05, 0.05]} /><meshStandardMaterial color="#111827" /></mesh>
+      </group>
+    </group>
+  );
+}
+
+function MeterView({ d, useStore }) {
+  const needle = useRef(); const unit = KINDS[d.kind].dial(d, { range: 0 }).unit;
+  const face = useCanvas(FACE.w, FACE.h, (g) => paintFace(g, d, unit, d.name), [d.id]);
+  const range = useStore((s) => s.p[d.id].range); const burnt = useStore((s) => s.p[d.id].burnt);
+  useFrame(() => {
+    const ps = useStore.getState().p[d.id]; const n = d.ranges[ps.range].div;
+    if (needle.current) needle.current.rotation.z = (-angleOf(ps.theta, n) * Math.PI) / 180;
+  });
+  const U = 0.56 / FACE.w;                                          // scene units per canvas pixel
+  const pivotY = 0.02 + (FACE.h / 2 - FACE.py) * U;
+  return (
+    <group scale={0.75}>
+      <mesh position={[0, 0.03, 0.04]}><boxGeometry args={[0.7, 0.06, 0.4]} /><meshStandardMaterial color="#111827" roughness={0.6} /></mesh>
+      <group position={[0, 0.34, -0.02]} rotation-x={-0.18}>
+        <mesh><boxGeometry args={[0.66, 0.5, 0.2]} /><meshStandardMaterial color="#1f2937" roughness={0.45} metalness={0.15} /></mesh>
+        <mesh position={[0, 0.02, 0.102]}><planeGeometry args={[0.56, 0.35]} /><meshBasicMaterial map={face} toneMapped={false} /></mesh>
+        <group position={[0, pivotY, 0.108]}>
+          <group ref={needle}>
+            <mesh position={[0, 0.12, 0]}><boxGeometry args={[0.006, 0.26, 0.004]} /><meshBasicMaterial color={burnt ? '#6b7280' : '#b91c1c'} toneMapped={false} /></mesh>
+            <mesh position={[0, -0.03, 0]}><boxGeometry args={[0.012, 0.06, 0.004]} /><meshBasicMaterial color="#111827" /></mesh>
+          </group>
+          <mesh rotation-x={Math.PI / 2}><cylinderGeometry args={[0.014, 0.014, 0.012, 14]} /><meshStandardMaterial color="#111827" /></mesh>
+        </group>
+        <mesh position={[0.24, -0.18, 0.102]} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.03, 0.03, 0.02, 18]} /><meshStandardMaterial color="#0b1020" /></mesh>
+        <mesh position={[0.24, -0.18, 0.114]} rotation-z={range ? 0.8 : -0.8}><boxGeometry args={[0.006, 0.05, 0.006]} /><meshBasicMaterial color="#fbbf24" /></mesh>
+        <mesh position={[0, 0.02, 0.12]}><planeGeometry args={[0.56, 0.35]} /><meshPhysicalMaterial transparent opacity={0.1} roughness={0.05} clearcoat={1} depthWrite={false} /></mesh>
+      </group>
+    </group>
+  );
+}
+
+function SpecimenView({ d, useStore }) {
+  const which = useStore((s) => s.p[d.id].which); const w = d.wires[which];
+  const wire = useRef(); const BW = d.span + 0.5;                          // the board is a little longer than the clamps are far apart
+  const board = useCanvas(2432, 96, (g, wd, h) => {
+    g.fillStyle = '#d9c9a4'; g.fillRect(0, 0, wd, h); g.fillStyle = '#1a1a1a'; g.strokeStyle = '#1a1a1a'; g.textAlign = 'center'; g.font = 'bold 22px system-ui, sans-serif';
+    const px = (m) => wd / 2 + (m - 0.5) * d.upm * (wd / BW);               // a metre of scale, 0 to 1, centred on the board
+    for (let mm = 0; mm <= 1000; mm += 1) {
+      const x = px(mm / 1000); const tenth = mm % 10 === 0; const half = mm % 5 === 0;
+      g.lineWidth = tenth ? 2 : half ? 1.5 : 0.9; g.beginPath(); g.moveTo(x, 4); g.lineTo(x, tenth ? 34 : half ? 26 : 16); g.stroke();
+      if (mm % 50 === 0) g.fillText(String(mm / 10), x, 62);
+    }
+    g.font = '16px system-ui, sans-serif'; g.fillText('cm', px(0.5), 88);
+  }, [d.span, d.upm]);
+  const dia = Math.max(0.01, w.d * 1000 * 0.025);
+  useFrame(() => {
+    if (!wire.current) return;
+    const T = useStore.getState().p[d.id].T; wire.current.emissiveIntensity = Math.min(1, Math.max(0, (T - 250) / 500)) * 1.6;
+  });
+  return (
+    <group>
+      <mesh position={[0, 0.03, 0.04]}><boxGeometry args={[BW, 0.06, 0.44]} /><meshStandardMaterial color="#6b4a2b" roughness={0.75} /></mesh>
+      <mesh position={[0, 0.0615, 0.14]} rotation-x={-Math.PI / 2}><planeGeometry args={[BW, 0.095]} /><meshBasicMaterial map={board} toneMapped={false} /></mesh>
+      <mesh position={[0, 0.125, 0.1]} rotation-z={Math.PI / 2}>
+        <cylinderGeometry args={[dia, dia, d.span, 10]} />
+        <meshStandardMaterial color={w.colour} metalness={0.85} roughness={0.35} emissive="#ff3b00" emissiveIntensity={0} ref={wire} />
+      </mesh>
+      {[-d.span / 2, d.span / 2].map((x) => (
+        <group key={x} position={[x, 0, 0.1]}>
+          <mesh position={[0, 0.075, 0]}><boxGeometry args={[0.1, 0.1, 0.14]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.3} /></mesh>
+          <mesh position={[0, 0.115, 0]}><cylinderGeometry args={[0.028, 0.028, 0.03, 12]} /><meshStandardMaterial color={STEEL} metalness={0.9} roughness={0.3} /></mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+const VIEWS = { eliminator: EliminatorView, plugkey: PlugKeyView, rheostat: RheostatView, ammeter: MeterView, voltmeter: MeterView, specimen: SpecimenView };
+
+/* ── The leads ───────────────────────────────────────────────────────────────────────────────── */
+
+function LeadTube({ lead, defs, index }) {
+  const geo = useMemo(() => {
+    const at = (name) => { const dot = name.indexOf('.'); const d = defs.find((x) => x.id === name.slice(0, dot)); const p = postWorld(d, name.slice(dot + 1)); return new THREE.Vector3(p[0], p[1], p[2]); };
+    const a = at(lead.a); const b = at(lead.b); const m = a.clone().lerp(b, 0.5); const span = a.distanceTo(b);
+    const lift = 0.12 + 0.18 * span; const off = ((index % 5) - 2) * 0.06; const up = (p, h) => p.clone().add(new THREE.Vector3(0, h, 0));
+    const curve = new THREE.CatmullRomCurve3([up(a, 0.03), up(a, 0.12), up(m, lift).add(new THREE.Vector3(0, 0, off)), up(b, 0.12), up(b, 0.03)]);
+    return new THREE.TubeGeometry(curve, 40, 0.013, 8, false);
+  }, [lead.a, lead.b, index, defs]);
+  const plus = lead.a.endsWith('.+') || lead.b.endsWith('.+'); const minus = lead.a.endsWith('.-') || lead.b.endsWith('.-');
+  const colour = plus && !minus ? '#dc2626' : minus && !plus ? '#18181b' : LEAD_COLOURS[lead.id % LEAD_COLOURS.length];
+  return <mesh geometry={geo} castShadow><meshStandardMaterial color={colour} roughness={0.55} /></mesh>;
+}
+
+function Leads({ useStore, defs }) {
+  const leads = useStore((s) => s.leads);
+  return <group>{leads.map((l, i) => <LeadTube key={l.id} lead={l} defs={defs} index={i} />)}</group>;
+}
+
+/** For a probe: where on the page a binding post is, so that it can be clicked like a student's mouse would. */
+function ScreenProbe({ defs }) {
+  const { camera, gl } = useThree();
+  useEffect(() => {
+    window.__circuitScreen = (name) => {
+      const dot = name.indexOf('.'); const d = defs.find((x) => x.id === name.slice(0, dot)); const p = postWorld(d, name.slice(dot + 1));
+      const v = new THREE.Vector3(p[0], p[1] + 0.01, p[2]).project(camera); const r = gl.domElement.getBoundingClientRect();
+      return [r.left + (v.x * 0.5 + 0.5) * r.width, r.top + (-v.y * 0.5 + 0.5) * r.height];
+    };
+    return () => { delete window.__circuitScreen; };
+  }, [camera, gl, defs]);
+  return null;
+}
+
+/* ── The bench ───────────────────────────────────────────────────────────────────────────────── */
+
+export function CircuitScene({ useStore, defs, children }) {
+  return (
+    <>
+      <Studio benchRadius={6} shadowScale={8} benchColour="#0d1522" />
+      <mesh position={[0, -0.0185, 0.0]} receiveShadow><boxGeometry args={[6.0, 0.04, 3.6]} /><meshStandardMaterial color="#7c8596" roughness={0.78} metalness={0.04} /></mesh>
+      {defs.map((d) => {
+        const View = VIEWS[d.kind];
+        return (
+          <group key={d.id} position={[d.at[0], 0, d.at[1]]} rotation-y={d.ry ?? 0}>
+            <View d={d} useStore={useStore} />
+            {Object.entries(postsOf(d)).map(([t, at]) => <Post key={t} name={nodeName(d.id, t)} term={t} position={at} useStore={useStore} />)}
+          </group>
+        );
+      })}
+      <Leads useStore={useStore} defs={defs} />
+      <ScreenProbe defs={defs} />
+      {children}
+    </>
+  );
+}
+
+export default CircuitScene;

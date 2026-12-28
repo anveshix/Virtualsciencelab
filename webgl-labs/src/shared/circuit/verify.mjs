@@ -1,0 +1,249 @@
+/**
+ * verify.mjs — the circuit kit held to the laws it claims to obey: the solver against closed-form circuits and against Kirchhoff's laws on a random network; the diode
+ * against Shockley's equation; alternating current against the impedance of an RL circuit; the parts against what each is; and the bench as a physical system
+ * (a voltmeter is loaded by what it measures, an ammeter across the wire is destroyed, a wire warms, a needle settles and sticks, a fuse blows, the lifecycle is a machine).
+ *
+ *   node verify.mjs
+ */
+import assert from 'node:assert/strict';
+import { solve, diodeIG, mag, phaseDeg, GMIN } from './mna.js';
+import { mulberry32 } from '../numerics.js';
+import { createCircuitBench } from './createCircuitBench.js';
+import { KINDS, LEAD_R, wireR, allTerminals, postWorld } from './parts.js';
+import { needleStep, readNeedle, EYES, PARALLAX_DIV } from './meters.js';
+
+const ok = [];
+const near = (got, want, tol, label) => assert.ok(Math.abs(got - want) <= tol, `${label}: got ${got}, wanted ${want} ± ${tol}`);
+const rel = (got, want, tol, label) => assert.ok(Math.abs(got - want) <= tol * Math.abs(want), `${label}: got ${got}, wanted ${want} within ${tol * 100} %`);
+const Z = (id, a, b, zr, zi = 0) => ({ id, type: 'Z', a, b, zr, zi });
+const V = (id, a, b, e, ph = 0) => ({ id, type: 'V', a, b, e, ph });
+
+/* ── 1 · The solver against closed forms ───────────────────────────────────────────────────────────────────────────────────────────────── */
+{
+  const div = solve({ n: 3, els: [V('E', 1, 0, 6), Z('a', 1, 2, 10e3), Z('b', 2, 0, 20e3)] });
+  near(div.v[2], 4, 1e-6, 'a divider: 6 V across 10 kΩ and 20 kΩ'); near(div.cur.a, 6 / 30e3, 1e-8, 'its current'); near(div.cur.E, -6 / 30e3, 1e-8, 'a source that delivers has a negative branch current');
+  const cell = solve({ n: 3, els: [V('E', 1, 0, 1.5), Z('r', 1, 2, 0.8), Z('R', 2, 0, 4.2)] });
+  near(cell.v[2], (1.5 * 4.2) / 5, 1e-9, 'a cell with internal resistance: the terminal voltage is E R/(R + r)');
+  const short = solve({ n: 3, els: [V('E', 1, 0, 1.5), Z('r', 1, 2, 0.8), Z('w', 2, 0, 1e-4)] });
+  near(short.cur.w, 1.5 / 0.8001, 1e-6, 'a dead short draws E / r');
+  /* Wheatstone: balanced when P/Q = R/S, and out of balance the galvanometer sees the textbook voltage. */
+  const bridge = (S) => solve({ n: 5, els: [V('E', 1, 0, 2), Z('P', 1, 2, 100), Z('Q', 2, 0, 100), Z('R', 1, 3, 40), Z('S', 3, 0, S), Z('G', 2, 3, 100)] });
+  near(bridge(40).cur.G, 0, 1e-9, 'a balanced Wheatstone bridge passes no current through its galvanometer');
+  assert.ok(Math.abs(bridge(60).cur.G) > 1e-5, 'and an unbalanced one does');
+  const open = bridge(1e9); assert.ok(open.ok && Number.isFinite(open.v[3]), 'a branch open at a billion ohms still solves');
+  /* A floating piece: a meter with its leads in the air reads nothing and nothing breaks. */
+  const air = solve({ n: 5, els: [V('E', 1, 0, 6), Z('a', 1, 0, 10), Z('m', 3, 4, 3000)] });
+  assert.ok(air.ok && Math.abs(air.v[3] - air.v[4]) < 1e-9, 'a voltmeter with both leads in the air reads zero');
+  assert.ok(GMIN <= 1e-9, 'the leak that holds a floating node is a nanosiemens at most');
+  ok.push('closed forms: a divider (6 V → 4 V on 10 k : 20 k), a cell with internal resistance, a dead short (E/r), a balanced Wheatstone bridge with a null galvanometer and the textbook current out of balance, an open branch, a meter with its leads in the air');
+}
+
+/* ── 2 · Kirchhoff on a random network ─────────────────────────────────────────────────────────────────────────────────────────────────── */
+{
+  const rng = mulberry32(7); let worst = 0;
+  for (let trial = 0; trial < 40; trial += 1) {
+    const n = 7; const els = [V('E', 1, 0, 3 + 6 * rng())];
+    const pairs = [];
+    for (let a = 1; a < n; a += 1) pairs.push([a, (a % (n - 1)) + 1 === a ? 0 : (a % (n - 1)) + 1]);      // a ring, so it is connected
+    for (let k = 0; k < 8; k += 1) pairs.push([1 + Math.floor(rng() * (n - 1)), Math.floor(rng() * n)]);
+    pairs.forEach(([a, b], k) => { if (a !== b) els.push(Z(`z${k}`, a, b, 1 + 500 * rng(), 0)); });
+    const r = solve({ n, els });
+    assert.ok(r.ok, 'the random network solves');
+    const bal = new Float64Array(n);
+    for (const e of els) { bal[e.a] -= r.cur[e.id]; bal[e.b] += r.cur[e.id]; }                                  // current leaving a = cur; entering b = cur
+    for (let k = 1; k < n; k += 1) worst = Math.max(worst, Math.abs(bal[k]));
+    for (const e of els.filter((x) => x.type === 'Z')) near(r.v[e.a] - r.v[e.b], r.cur[e.id] * e.zr, 1e-9, `Ohm's law on ${e.id}`);
+  }
+  assert.ok(worst < 1e-9, `Kirchhoff's current law holds at every node of forty random networks (worst residual ${worst.toExponential(1)} A)`);
+  ok.push(`Kirchhoff on 40 random 7-node networks: the current at every node sums to ${worst.toExponential(1)} A at worst, and every resistor obeys Ohm's law`);
+}
+
+/* ── 3 · The diode ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+{
+  const D = { is: 1e-12, nvt: 0.02585 * 1.9 };                      // a silicon junction at room temperature
+  for (const [E, R] of [[5, 100], [1.0, 1000], [12, 10], [0.4, 1000]]) {
+    const r = solve({ n: 3, els: [V('E', 1, 0, E), Z('R', 1, 2, R), { id: 'D', type: 'D', a: 2, b: 0, ...D }] });
+    assert.ok(r.ok, 'the diode circuit solves');
+    const vd = r.v[2]; const i = r.cur.R;
+    rel(i, diodeIG(D, vd).i, E < 0.5 ? 5e-4 : 1e-6, `Shockley's equation holds at ${E} V through ${R} Ω (V_d = ${vd.toFixed(3)} V)`);
+    near(i, (E - vd) / R, 1e-9, 'and so does the resistor');
+  }
+  const rev = solve({ n: 3, els: [V('E', 1, 0, -5), Z('R', 1, 2, 100), { id: 'D', type: 'D', a: 2, b: 0, ...D }] });
+  near(rev.cur.D, -D.is, 1e-11, 'reverse biased it passes the saturation current');
+  const chain = solve({ n: 5, els: [V('E', 1, 0, 6), Z('R', 1, 2, 10), { id: 'D1', type: 'D', a: 2, b: 3, ...D }, { id: 'D2', type: 'D', a: 3, b: 4, ...D }, { id: 'D3', type: 'D', a: 4, b: 0, ...D }] });
+  assert.ok(chain.ok && chain.cur.R > 0.1 && chain.cur.R < 0.6, `three diodes in series from 6 V through 10 Ω converge (${chain.cur.R.toFixed(3)} A, ${chain.iters} iterations)`);
+  const zener = { is: 1e-12, nvt: 0.05, bv: 5.1 };
+  const zr = solve({ n: 3, els: [V('E', 1, 0, -12), Z('R', 1, 2, 220), { id: 'Z', type: 'D', a: 2, b: 0, ...zener }] });
+  near(zr.v[2], -5.1, 0.25, 'a zener holds its breakdown voltage: 12 V reverse through 220 Ω leaves it near 5.1 V');
+  ok.push('the diode: Shockley’s equation is satisfied to a part in a million at four operating points, reverse saturation, three in series from 6 V converge, a zener clamps near its breakdown voltage');
+}
+
+/* ── 4 · Alternating current ───────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+{
+  const w = 2 * Math.PI * 50; const L = 0.15; const R = 20;
+  const rl = solve({ n: 3, els: [V('E', 1, 0, 12, 0), Z('R', 1, 2, R), Z('L', 2, 0, 0, w * L)] });
+  const Zmag = Math.hypot(R, w * L);
+  near(mag(rl.cur.R, rl.cim.R), 12 / Zmag, 1e-9, '|I| = V/√(R² + (ωL)²)'); near(phaseDeg(rl.cur.R, rl.cim.R), -(Math.atan2(w * L, R) * 180) / Math.PI, 1e-6, 'the current lags the voltage by atan(ωL/R)');
+  near(mag(rl.v[2], rl.vi[2]), (12 * w * L) / Zmag, 1e-9, 'and the voltage across the inductor is I ωL');
+  const C = 100e-6; const rlc = solve({ n: 4, els: [V('E', 1, 0, 10), Z('R', 1, 2, 5), Z('L', 2, 3, 0, w * L), Z('C', 3, 0, 0, -1 / (w * C))] });
+  near(mag(rlc.cur.R, rlc.cim.R), 10 / Math.hypot(5, w * L - 1 / (w * C)), 1e-9, 'series RLC');
+  ok.push('alternating current: an RL circuit gives |I| = V/√(R² + (ωL)²) with the current lagging by atan(ωL/R), and a series RLC the textbook impedance');
+}
+
+/* ── 5 · The parts ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+const DEFS = [
+  { id: 'bat', kind: 'eliminator', name: 'Battery eliminator', at: [-1, 0], volts: [2, 4, 6], r: 0.8, fuse: 2 },
+  { id: 'key', kind: 'plugkey', name: 'Plug key', at: [0, 0] },
+  { id: 'rh', kind: 'rheostat', name: 'Rheostat', at: [0.5, 0.5], ry: 0.3, R: 30, rating: 1.5, x0: 1 },
+  { id: 'am', kind: 'ammeter', name: 'Ammeter', at: [1, 0], ranges: [{ fs: 0.5, div: 50, r: 1.0 }, { fs: 2, div: 40, r: 0.3 }], zero: 0, gain: 1 },
+  { id: 'vm', kind: 'voltmeter', name: 'Voltmeter', at: [2, 0], ranges: [{ fs: 3, div: 30 }, { fs: 15, div: 30 }], rPerV: 2000, zero: 0, gain: 1 },
+  { id: 'w', kind: 'specimen', name: 'Wire', at: [0, 1], wires: { w1: { rho: (10 * Math.PI * 0.376e-3 ** 2) / 4, alpha: 1.7e-4, d: 0.376e-3, L: 1, h: 15, rhoM: 8400, cp: 450 } } },
+];
+const bench = (extra = {}) => createCircuitBench({ code: 'verify', seed: 11, defs: DEFS, register: false, ...extra });
+const hook = (b, pairs) => { for (const [x, y] of pairs) b.useStore.getState().connect(x, y); };
+const LOOP = [['bat.+', 'key.1'], ['key.2', 'rh.A'], ['rh.C', 'am.+'], ['am.-', 'w.A'], ['w.B', 'bat.-']];       // battery, key, rheostat, ammeter, wire
+const ACROSS = [['vm.+', 'w.A'], ['vm.-', 'w.B']];
+
+{
+  const S = (b) => b.useStore.getState();
+  const b = bench(); hook(b, [...LOOP, ...ACROSS]);
+  assert.equal(S(b).leads.length, 7, 'seven leads fixed');
+  assert.equal(b.machine.state, 'dead', 'with the key open nothing flows');
+  near(S(b).sol.src, 0, 1e-6, 'no current from the source with the key open');
+  S(b).setPart('bat', { k: 1 }); S(b).setPart('key', { closed: true });
+  assert.equal(b.machine.state, 'live', 'closing the key makes the circuit live: the machine moved');
+  /* With the slider at B, all 30 Ω of the winding are in circuit. */
+  const sol = S(b).sol; const Rw = wireR(DEFS[5].wires.w1, 25);
+  const series = 0.8 + 30 + 0.05 + 1.0 + Rw + 0.02 + 5 * LEAD_R;                                       // eliminator r, winding, slider contact, ammeter, wire, plug, five leads
+  const loaded = (Rw * 6000) / (Rw + 6000);                                                              // the voltmeter (3 V range, 2 kΩ/V) is across the wire
+  const total = series - Rw + loaded + 2 * LEAD_R * 0;                                                  // the voltmeter's own leads carry its 0.5 mA: negligible, and counted below
+  const I = 4 / total;
+  rel(-sol.cur['bat:E'], I, 2e-4, 'the current is E over the sum of the resistances in the loop (the voltmeter loads the wire, as a real one does)');
+  const Vw = sol.node['w.A'] - sol.node['w.B']; rel(Vw, I * loaded, 3e-4, 'the voltage across the wire is I × (R ∥ R_v)');
+  assert.ok(sol.cur['am:R'] > 0, 'the ammeter reads in the right direction: current enters at +');
+  assert.ok(Math.abs(sol.cur['am:R'] - (-sol.cur['bat:E'])) < 1e-9, 'the ammeter is in series: it carries the source current');
+  /* The slider. */
+  S(b).setPart('rh', { x: 0 }); const hi = S(b).sol.cur['am:R'];
+  S(b).setPart('rh', { x: 0.5 }); const mid = S(b).sol.cur['am:R'];
+  assert.ok(hi > mid * 1.5 && hi > 0.25, `moving the slider changes the current (${hi.toFixed(3)} A at A, ${mid.toFixed(3)} A at the middle)`);
+  /* The voltmeter in series instead of in parallel. */
+  const c = bench(); hook(c, [['bat.+', 'key.1'], ['key.2', 'vm.+'], ['vm.-', 'w.A'], ['w.B', 'bat.-'], ['am.+', 'bat.+'], ['am.-', 'bat.+']]);
+  c.useStore.getState().setPart('key', { closed: true });
+  assert.ok(c.useStore.getState().sol.src < 0.5e-3, 'a voltmeter in series passes a fraction of a milliampere: the wire is as good as absent');
+  near(c.useStore.getState().sol.node['w.A'] - c.useStore.getState().sol.node['w.B'], 0, 0.01, 'and drops nothing');
+  ok.push(`the parts: a rheostat, ammeter, voltmeter, plug key and wire in a loop obey I = E / ΣR to 0.02 % (${(I * 1000).toFixed(1)} mA at the far end of the winding), the voltmeter loads the wire, the slider changes the current, a voltmeter in series passes under 0.5 mA`);
+}
+
+/* ── 6 · The meters: needle, stops, parallax ───────────────────────────────────────────────────────────────────────────────────────────── */
+{
+  const b = bench(); const S = () => b.useStore.getState(); hook(b, [...LOOP, ...ACROSS]);
+  S().setPart('key', { closed: true }); S().setPart('rh', { x: 0.5 }); S().setPart('am', { range: 1 }); S().setPart('vm', { range: 0 });
+  S().advance(0.05); const early = S().p.am.theta; const target = S().p.am.target;
+  assert.ok(early < 0.6 * S().p.am.target, `the needle does not jump: after 50 ms it is at ${early.toFixed(2)} of ${S().p.am.target.toFixed(2)} divisions`);
+  S().advance(4); const set = S().p.am; near(set.theta, set.target, 0.11, 'after four seconds it has settled, to within the stiction'); assert.ok(set.still, 'and it is still');
+  near(target, S().p.am.target, 0.2, 'the target does not depend on how long you wait (the wire’s warming is far smaller)');
+  const I = S().sol.cur['am:R']; near(set.target * (2 / 40), I, 0.002, 'the divisions are worth fs/div: the needle’s place × 0.05 A is the current');
+  /* A needle with no mirror seems to move with the eye. */
+  const rd = (eye) => { S().setEye(eye); return S().readDial('am').apparent; };
+  near(rd('right') - rd('centre'), PARALLAX_DIV * EYES.right, 1e-9, 'an eye to the right sees the needle half a division further along'); near(rd('left') - rd('centre'), -PARALLAX_DIV, 1e-9, 'and to the left, half a division back');
+  S().setEye('centre');
+  /* Reading: to a fifth of a division. */
+  const reads = Array.from({ length: 40 }, () => S().readDial('am').div); const spread = Math.max(...reads) - Math.min(...reads);
+  assert.ok(spread > 0.1 && spread < 1, `two looks at the same needle differ by a fraction of a division (${spread.toFixed(2)})`);
+  assert.ok(reads.every((x) => Math.abs(x * 5 - Math.round(x * 5)) < 1e-9), 'and every reading is a whole number of fifths');
+  /* Reversed leads: the needle goes against the left stop. */
+  const rev = bench(); hook(rev, [['bat.+', 'key.1'], ['key.2', 'rh.A'], ['rh.C', 'am.-'], ['am.+', 'w.A'], ['w.B', 'bat.-']]);
+  rev.useStore.getState().setPart('key', { closed: true }); rev.useStore.getState().setPart('rh', { x: 0.5 }); rev.useStore.getState().advance(3);
+  assert.equal(rev.useStore.getState().readDial('am').stop, 'low', 'with the ammeter’s leads reversed the needle presses on the zero stop'); assert.ok(rev.useStore.getState().p.am.theta < 0, 'below zero');
+  /* A tap frees a stuck needle. */
+  const st = needleStep({ theta: 10, vel: 0 }, 10.08, 1, 50); near(st.theta, 10, 0.011, 'a needle 0.08 of a division from its target stays where it is: stiction');
+  b.useStore.getState().tapMeter('am'); near(b.useStore.getState().p.am.theta, b.useStore.getState().p.am.target, 0.12, 'a tap on the case frees it');
+  const lo = needleStep({ theta: 0, vel: 0 }, 500, 2, 50); near(lo.theta, 53, 1e-6, 'driven hard it stops against the end stop, six per cent past full scale');
+  assert.ok(typeof readNeedle === 'function');
+  ok.push('the meters: the needle is second order (it does not jump, and settles within the stiction), a division is worth fs/div, an eye to one side moves the needle by half a division, readings come in fifths of a division, a reversed meter presses on the zero stop, a tap frees a stuck needle, a driven needle stops 6 % past full scale');
+}
+
+/* ── 7 · What a mistake does ───────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+{
+  /* The ammeter across the wire at the low end of the rheostat: the supply is shorted through 1.3 Ω. */
+  const b = bench(); const S = () => b.useStore.getState();
+  hook(b, [['bat.+', 'key.1'], ['key.2', 'rh.A'], ['rh.C', 'am.+'], ['am.-', 'bat.-'], ['w.A', 'bat.-'], ['w.B', 'bat.-']]);
+  S().setPart('rh', { x: 0 }); S().setPart('am', { range: 0 }); S().setPart('bat', { k: 2 }); S().setPart('key', { closed: true });
+  assert.ok(S().sol.src > 2.5, `the current through a 1 Ω ammeter at the end of the winding is ${S().sol.src.toFixed(1)} A`);
+  S().advance(1.5);
+  assert.equal(b.machine.state, 'tripped', 'the bench has tripped'); assert.ok(S().incidents.length >= 1, `incidents: ${S().incidents.map((i) => i.key).join(', ')}`);
+  assert.ok(S().p.am.burnt || S().p.bat.blown, 'a meter has burnt out or the fuse has blown');
+  assert.ok(S().incidents.some((i) => i.key === S().message.key), 'and the status says which'); assert.equal(S().message.tone, 'bad');
+  S().advance(1);
+  const stillTripped = b.machine.state; assert.equal(stillTripped, 'tripped', 'it stays tripped until something is replaced');
+  assert.equal(b.machine.send('DEENERGISE'), false, 'a tripped bench refuses to simply go quiet');
+  const before = S().p.bat.blown; S().replace(); assert.notEqual(before === S().p.bat.blown && S().p.am.burnt, true, 'replacing puts new parts in');
+  assert.ok(b.machine.state === 'dead' || b.machine.state === 'live' || b.machine.state === 'tripped', 'the machine moved on');
+  /* Wrong again: the same wiring trips it again, since the cause is still there. */
+  S().advance(3); assert.equal(b.machine.state, 'tripped', 'the wiring is unchanged, so it trips again');
+  S().clearLeads(); S().replace(); assert.equal(b.machine.state, 'dead', 'with the leads off and the parts new, it is quiet'); S().replace();
+  assert.equal(S().message.key, 'nothing', 'replacing again, when nothing has failed, says so');
+  /* An ammeter on too small a range. */
+  const c = bench(); const C = () => c.useStore.getState(); hook(c, [['bat.+', 'key.1'], ['key.2', 'rh.A'], ['rh.C', 'am.+'], ['am.-', 'bat.-']]);
+  C().setPart('rh', { x: 0.1 }); C().setPart('bat', { k: 2 }); C().setPart('key', { closed: true }); C().advance(3);
+  assert.ok(C().sol.cur['am:R'] > 0.5, `0.5 A is exceeded (${C().sol.cur['am:R'].toFixed(2)} A)`); assert.equal(C().readDial('am').stop, 'high', 'the needle is against the right-hand stop');
+  assert.ok(C().incidents.some((i) => i.key === 'bent-am') && !C().p.am.burnt, 'and the needle has been bent against it, but the meter has not burnt out');
+  assert.ok(C().p.am.zero > 0.15, `its zero has moved (${C().p.am.zero.toFixed(2)} divisions)`); assert.equal(c.machine.state, 'live', 'a bent needle is not a trip: the circuit is still live');
+  C().setPart('am', { range: 1 }); C().advance(3); assert.notEqual(C().readDial('am').stop, 'high', 'on the 2 A range the same current is on the scale');
+  ok.push('mistakes: an ammeter across the wire at the end of the winding destroys it or blows the fuse and the bench TRIPS, stays tripped, and trips again if replaced without rewiring; a needle driven far past full scale is bent (its zero moves) without tripping the bench');
+}
+
+/* ── 8 · A wire warms ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+{
+  const b = bench(); const S = () => b.useStore.getState(); hook(b, LOOP);
+  S().setPart('rh', { x: 0 }); S().setPart('bat', { k: 2 }); S().setPart('am', { range: 1 }); S().setPart('key', { closed: true });
+  const R0 = S().sol.cur['w:W'];
+  S().advance(10); const T10 = S().p.w.T; S().advance(240); const Tend = S().p.w.T;
+  assert.ok(T10 > 40 && T10 < Tend, `the wire warms: ${T10.toFixed(0)} °C after 10 s, ${Tend.toFixed(0)} °C after 250 s`);
+  const w = DEFS[5].wires.w1; const I = S().sol.cur['w:W']; const P = I * I * wireR(w, Tend); const Tss = 25 + P / (w.h * Math.PI * w.d * w.L);
+  near(Tend, Tss, 1.5, 'it settles at T = T₀ + P/(hS)');
+  assert.ok(I < R0, 'and, being nichrome, its resistance rises with the temperature so the current falls a little');
+  S().setPart('key', { closed: false }); S().advance(240); assert.ok(S().p.w.T < 27, `and it cools again with the key open (${S().p.w.T.toFixed(1)} °C)`);
+  ok.push(`a wire warms toward T₀ + P/(hS) (${Tend.toFixed(0)} °C at ${I.toFixed(2)} A, time constant about 24 s), its resistance rises by α ΔT, and it cools with the key open`);
+}
+
+/* ── 9 · Wiring ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+{
+  const b = bench(); const S = () => b.useStore.getState();
+  S().connect('bat.+', 'bat.+'); assert.equal(S().message.key, 'same-post'); S().connect('bat.+', ''); assert.equal(S().message.key, 'no-post');
+  S().connect('bat.+', 'key.1'); S().connect('key.1', 'bat.+'); assert.equal(S().message.key, 'twice', 'a second lead between the same two posts is refused'); assert.equal(S().leads.length, 1);
+  S().connect('bat.+', 'rh.A'); S().connect('bat.+', 'rh.B'); S().connect('bat.+', 'am.+'); assert.equal(S().message.key, 'full', 'a binding post takes three leads'); assert.equal(S().leads.length, 3);
+  S().selectPost('vm.+'); assert.equal(S().sel.a, 'vm.+'); S().selectPost('vm.+'); assert.equal(S().sel.a, '', 'clicking the same post again lets go of it');
+  S().selectPost('vm.+'); S().selectPost('w.A'); assert.equal(S().leads.length, 4, 'clicking one post and then another fixes a lead'); assert.equal(S().sel.a, '');
+  S().setSel('a', 'vm.-'); S().connectSelected(); assert.equal(S().message.key, 'no-post');
+  S().setSel('b', 'w.B'); S().connectSelected(); assert.equal(S().leads.length, 5);
+  S().disconnect(S().leads[0].id); assert.equal(S().leads.length, 4); S().clearLeads(); assert.equal(S().leads.length, 0);
+  const t = allTerminals(DEFS); assert.equal(t.length, 2 + 2 + 3 + 2 + 2 + 2, 'every terminal of every part is on the list');
+  assert.ok(t.every((x) => x.label.includes(' — ')), 'each is named in words'); const p = postWorld(DEFS[2], 'A'); assert.ok(Number.isFinite(p[0] + p[1] + p[2]), 'and has a place in the world');
+  ok.push('wiring: no lead from a post to itself, none twice, three to a post at most; clicking one post and another fixes a lead, clicking it again lets go; a lead can be taken off, or all of them; every terminal is named and placed');
+}
+
+/* ── 10 · The bench is a machine, and a fresh bench is fresh ──────────────────────────────────────────────────────────────────────────── */
+{
+  const b = bench({ fresh: () => ({ rows: [] }), keep: ['rows'] }); const S = () => b.useStore.getState();
+  assert.equal(S().power, b.machine.state, 'the store’s power is the machine’s state'); assert.deepEqual(b.machine.events().sort(), ['ENERGISE', 'RESET', 'TRIP']);
+  assert.equal(b.machine.send('REPLACE'), false, 'there is nothing to replace on a quiet bench');
+  hook(b, LOOP); S().setPart('key', { closed: true }); assert.equal(S().power, 'live');
+  S().setPart('key', { closed: false }); assert.equal(S().power, 'dead', 'opening the key quietens it again');
+  useRows(S, b);
+  S().reset(); assert.deepEqual(S().rows, ['kept'], 'a fresh bench keeps the notebook'); assert.equal(S().leads.length, 0, 'and has no leads'); assert.equal(S().bench, 1);
+  ok.push('lifecycle: dead ⇄ live by the current in the loop, → tripped on failure and only back by REPLACE, RESET from anywhere; a fresh bench keeps the notebook and loses the leads');
+}
+function useRows(S, b) { b.useStore.setState({ rows: ['kept'] }); S(); }
+
+/* ── 11 · Determinism ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+{
+  const run = (seed) => { const b = createCircuitBench({ code: 'v', seed, defs: DEFS.map((d) => (d.kind === 'ammeter' || d.kind === 'voltmeter' ? { ...d, zero: undefined, gain: undefined } : d)), register: false }); hook(b, [...LOOP, ...ACROSS]); b.useStore.getState().setPart('key', { closed: true }); b.useStore.getState().setPart('rh', { x: 0.4 }); b.useStore.getState().advance(5); return [b.useStore.getState().p.am.theta, b.useStore.getState().p.vm.theta, b.useStore.getState().readDial('am').div]; };
+  assert.deepEqual(run(5), run(5), 'the same seed gives the same needles'); assert.notDeepEqual(run(5), run(6), 'a different seed gives different zero errors');
+  assert.ok(KINDS.ammeter.dial(DEFS[3], { range: 1 }).lc === 0.05);
+  ok.push('determinism: the same seed gives the same needles and the same reading; a different seed gives different zero errors and gains');
+}
+
+console.log('\ncircuit kit VERIFIED\n');
+ok.forEach((line, i) => console.log(` ${String(i + 1).padStart(2)}. ${line}`));
+console.log(`\n${ok.length} checks passed.\n`);

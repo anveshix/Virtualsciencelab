@@ -134,13 +134,13 @@ function Streamer({ useStore }) {
 }
 
 /** The bench: a lab may hang more on it (a shelf of bobs, a balance) as children. */
-export function PendulumScene({ useStore, children = null }) {
+export function PendulumScene({ useStore, children = null, paper = true }) {
   return (
     <>
       <Studio benchRadius={2.4} shadowScale={4.4} />
       <Stand useStore={useStore} />
       <Rule />
-      <BenchPaper />
+      {paper ? <BenchPaper /> : null}
       <BobAndThread useStore={useStore} />
       <Streamer useStore={useStore} />
       {children}

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { ALL_BOBS } from './physics.js';
 import { balanceOf } from './balanceKit.js';
-import { VIS } from './PendulumScene.jsx';
+import { VIS, H } from './PendulumScene.jsx';
 
 function Bob({ id, position }) {
   const b = ALL_BOBS[id]; const r = (b.dMm / 2000) * VIS; const hook = (b.eyeMm / 1000) * VIS;
@@ -61,6 +61,46 @@ export function BalanceProp({ useStore, position = [0.95, 0, -0.4] }) {
       <mesh position={[0, 0.07, -0.03]}><cylinderGeometry args={[0.012, 0.012, 0.02, 16]} /><meshStandardMaterial color="#9aa3b2" metalness={0.8} roughness={0.35} /></mesh>
       <mesh position={[0, 0.085, -0.03]} castShadow><cylinderGeometry args={[0.095, 0.095, 0.008, 40]} /><meshStandardMaterial color="#c4cad4" metalness={0.9} roughness={0.28} /></mesh>
       {pan ? <Bob id={pan} position={[0, 0.089, -0.03]} /> : null}
+    </group>
+  );
+}
+
+/**
+ * A metre scale laid horizontally just below the bob's rest position, on its edge so that its ticks face the room, held at its two ends on little stands: the scale the amplitude is read
+ * against. Its 50 cm mark is where the student put it, which is not exactly under the bob (`place`, m, never shown): the rest position reads 50 cm + place. It rides up and down with the
+ * thread, so that it always clears the bob by a few centimetres.
+ */
+export function AmplitudeScale({ useStore }) {
+  const body = useRef(); const postA = useRef(); const postB = useRef();
+  const tex = useMemo(() => {
+    const c = document.createElement('canvas'); c.width = 2000; c.height = 60;
+    const g = c.getContext('2d');
+    if (g) {
+      g.fillStyle = '#efe6c8'; g.fillRect(0, 0, 2000, 60);
+      g.fillStyle = '#1b1b1b'; g.strokeStyle = '#1b1b1b'; g.font = '600 22px sans-serif'; g.textAlign = 'center';
+      for (let mm = 0; mm <= 1000; mm += 1) {
+        const x = mm * 2 + 1; const len = mm % 100 === 0 ? 30 : mm % 10 === 0 ? 22 : mm % 5 === 0 ? 15 : 9;
+        g.lineWidth = mm % 10 === 0 ? 2 : 1; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, len); g.stroke();
+        if (mm % 100 === 0 && mm > 0 && mm < 1000) g.fillText(String(mm / 10), x, 54);
+      }
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  }, []);
+  useFrame(() => {
+    const s = useStore.getState(); const p = s.params(); const b = ALL_BOBS[s.bobId];
+    const top = H - p.L - (b.dMm / 2000) * VIS - 0.03;                      // the scale's upper edge: three centimetres below the bottom of the bob as drawn
+    const place = s.place ?? 0;
+    if (body.current) { body.current.position.set(-place, top - 0.015, 0.03); }
+    for (const [ref, x] of [[postA, -0.47], [postB, 0.47]]) {
+      if (!ref.current) continue;
+      ref.current.position.set(x - place, (top - 0.03) / 2, 0.03); ref.current.scale.set(1, Math.max(0.01, top - 0.03), 1);
+    }
+  });
+  return (
+    <group>
+      <mesh ref={body}><planeGeometry args={[1, 0.03]} /><meshStandardMaterial map={tex} roughness={0.8} side={THREE.DoubleSide} /></mesh>
+      <mesh ref={postA}><cylinderGeometry args={[0.006, 0.006, 1, 10]} /><meshStandardMaterial color="#8d97a8" metalness={0.8} roughness={0.35} /></mesh>
+      <mesh ref={postB}><cylinderGeometry args={[0.006, 0.006, 1, 10]} /><meshStandardMaterial color="#8d97a8" metalness={0.8} roughness={0.35} /></mesh>
     </group>
   );
 }

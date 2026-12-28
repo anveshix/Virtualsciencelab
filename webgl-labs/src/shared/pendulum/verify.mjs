@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { mulberry32 } from '../numerics.js';
 import {
-  G, BOBS, STANDS, MEDIA, THREAD, AIR, massOf, derive, periodAt, advanceSwing, emptyLog, energyOf, angleOf, releaseState, meanPeriod, scaleReading, appears, PARALLAX, PRESS_SD, watchText,
+  G, BOBS, STANDS, MEDIA, THREAD, AIR, massOf, derive, periodAt, decayRates, ampLaw, advanceSwing, emptyLog, energyOf, angleOf, releaseState, meanPeriod, scaleReading, appears, PARALLAX, PRESS_SD, watchText,
 } from './physics.js';
 import { createPendulumBench, SPEEDS, KNOT, VERNIER } from './createPendulumBench.js';
 import { vernierDisplay } from '../measure/instruments.js';
@@ -227,6 +227,23 @@ const noDrag = (p) => ({ ...p, c1: 0, c2: 0 });
   const B = createPendulumBench({ code: 'T', seed: 31, bobs: ['steel'], register: false, keep: ['dias'] }); const get = B.useStore.getState;
   get().setJaws(0); get().recordCal(); get().reset(); assert.equal(get().zeros.length, 0, 'a new bench starts a new notebook unless the lab keeps it');
   ok.push('the same seed gives the same hidden errors, thumbs and swings');
+}
+
+/* ── 11 · Where the energy goes: the channels of the decay, and the law they make ──────────────────── */
+{
+  const at = (turns, t) => turns.reduce((best, u) => (Math.abs(u.t - t) < Math.abs(best.t - t) ? u : best), turns[0]);
+  for (const [id, stand, T] of [['brass', 'heavy', 1500], ['wood', 'heavy', 180], ['pith', 'heavy', 40], ['brass', 'light', 800], ['wood', 'light', 120]]) {
+    const q = derive({ bob: BOBS[id], stand: STANDS[stand], ell: 1 - BOBS[id].dMm / 2000 });
+    near(q.c1, q.cs + q.cp, 1e-15, 'the viscous drag is the air’s Stokes drag and the pivot’s'); near(q.c2, q.cb + q.ct, 1e-15, 'the quadratic drag is the bob’s and the thread’s');
+    const A0 = 0.12; const st = st0(A0); const log = emptyLog(); advanceSwing(st, q, T, { log }); const law = ampLaw(q);
+    for (const f of [1 / 3, 2 / 3, 1]) { const u = at(log.turns, f * T); rel(Math.abs(u.x), law(A0, u.t), 0.012, `${id} on the ${stand} stand: the amplitude after ${u.t.toFixed(0)} s is the decay law's`); }
+    const r = decayRates(q, A0); near(r.total, r.stokes + r.pivot + r.bob + r.thread, 1e-15, 'the channels add up'); rel(decayRates(q, 2 * A0).bob, 2 * r.bob, 1e-12, 'the drag that goes as v² gives a rate that goes as the amplitude'); assert.equal(decayRates(q, 2 * A0).stokes, r.stokes, 'and the drag that goes as v gives the same rate at every amplitude');
+  }
+  const b = (id, stand) => decayRates(derive({ bob: BOBS[id], stand: STANDS[stand], ell: 1 - BOBS[id].dMm / 2000 }), 0.12);
+  assert.ok(b('pith', 'heavy').total > 3 * b('wood', 'heavy').total && b('wood', 'heavy').total > 8 * b('brass', 'heavy').total, 'the lighter and bigger the bob, the faster it is damped');
+  assert.ok(b('brass', 'light').pivot > 0.7 * b('brass', 'light').total && b('brass', 'heavy').pivot < 0.05 * b('brass', 'heavy').total, 'a stand that gives takes most of a brass bob’s energy; a rigid one takes almost none');
+  near(Math.LN2 / (2 * b('wood', 'heavy').total), 61, 3, 'a wooden bob of 25 mm on a metre of thread, from 12 cm, loses half its energy in about a minute: the sheet’s figure');
+  ok.push('the loss of a swing, channel by channel (the air’s Stokes drag, the pivot, the bob’s and the thread’s drag as v²), gives a decay rate that follows the amplitude for the drag that goes as v² and not for the rest, and the amplitude the integrator holds after 1/3, 2/3 and all of 40 s to 25 min is the law dA/dt = −βA − κA² to 1.2 % for five bob-and-stand pairs; a brass bob’s energy halves in 12 min, a wooden one’s in about a minute, a pith ball’s in 13 s, and on a light stand the stand takes four fifths of a brass bob’s');
 }
 
 void AIR; void angleOf; void vernierDisplay;

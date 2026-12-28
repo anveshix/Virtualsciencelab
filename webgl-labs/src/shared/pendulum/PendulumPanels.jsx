@@ -61,26 +61,28 @@ export function CalliperWindow({ useStore }) {
 }
 
 /** The stopwatch and the tally the student keeps while the bob swings. */
-export function WatchPanel({ useStore }) {
+export function WatchPanel({ useStore, tally: counting = true }) {
   const text = useStore((s) => watchText(s.watchRun === 'running' ? Math.max(0, s.t - s.w0) : s.watchRun === 'stopped' ? Math.max(0, s.w1 - s.w0) : 0));
   const run = useStore((s) => s.watchRun); const tally = useStore((s) => s.tally);
   const st = useStore.getState();
   return (
     <div className={`${GLASS} mb-3 p-3`}>
-      <div className={HEAD}>Stopwatch (0.01 s) and your count of swings</div>
+      <div className={HEAD}>{counting ? 'Stopwatch (0.01 s) and your count of swings' : 'Stopwatch (0.01 s)'}</div>
       <div className="flex items-end justify-between gap-3">
         <div className="rounded-lg border border-white/10 bg-black/50 px-3 py-2 font-mono text-3xl tracking-wider text-emerald-300" data-probe="watch" data-run={run}>{text}</div>
-        <div className="text-right">
-          <div className="text-[10px] uppercase tracking-wider text-slate-500">counted</div>
-          <div className="font-mono text-2xl text-sky-200" data-probe="tally">{tally}</div>
-        </div>
+        {counting ? (
+          <div className="text-right">
+            <div className="text-[10px] uppercase tracking-wider text-slate-500">counted</div>
+            <div className="font-mono text-2xl text-sky-200" data-probe="tally">{tally}</div>
+          </div>
+        ) : null}
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
         <Action id="watch-start" tone="good" disabled={run !== 'idle'} onClick={() => st.watchStart()} title="Press the start button with your thumb">Start</Action>
         <Action id="watch-stop" tone="warn" disabled={run !== 'running'} onClick={() => st.watchStop()} title="Press it again to stop">Stop</Action>
         <Action id="watch-reset" tone="ghost" disabled={run === 'idle'} onClick={() => st.watchReset()}>Reset</Action>
-        <Action id="tally-up" tone="primary" onClick={() => st.tallyUp()} title="Click once each time the bob passes the middle the same way">Count one</Action>
-        <Action id="tally-zero" tone="ghost" onClick={() => st.tallyReset()}>Count: zero</Action>
+        {counting ? <Action id="tally-up" tone="primary" onClick={() => st.tallyUp()} title="Click once each time the bob passes the middle the same way">Count one</Action> : null}
+        {counting ? <Action id="tally-zero" tone="ghost" onClick={() => st.tallyReset()}>Count: zero</Action> : null}
       </div>
     </div>
   );

@@ -73,10 +73,32 @@ export function derive({ bob, stand, ell, pivot = 0 }) {
   const I = mIn * (L * L + 0.4 * r * r) + (mt * lt * lt) / 3;       // about the pivot: bob, its own spin, the thread
   const tau = (m - AIR.rho * V) * G * L + (mt * G * lt) / 2;       // restoring torque per radian: weight less buoyancy, and the thread's weight
   const w2 = tau / I;
+  const cs = 6 * Math.PI * AIR.mu * r; const cp = stand.bp / (L * L);                      // viscous: Stokes drag on the bob, and the pivot's loss, N·s/m at the bob
+  const cb = 0.5 * AIR.rho * bob.cd * Math.PI * r * r; const ct = (AIR.rho * 1.2 * THREAD.d * lt) / 8;   // quadratic: the bob, and the thread's share (⅛ ρ C d ℓ), N·s²/m²
   return {
     m, mIn, r, V, L, L2: L * L, lt, mt, w2, g0: w2 * L, T0: (2 * Math.PI) / Math.sqrt(w2), droop,
-    c1: 6 * Math.PI * AIR.mu * r + stand.bp / (L * L),               // viscous drag on the bob, and the pivot's, N·s/m at the bob
-    c2: 0.5 * AIR.rho * bob.cd * Math.PI * r * r + (AIR.rho * 1.2 * THREAD.d * lt) / 8,   // quadratic drag: the bob, and the thread's share (⅛ ρ C d ℓ)
+    c1: cs + cp, c2: cb + ct, cs, cp, cb, ct,
+  };
+}
+
+/**
+ * How fast a swing of amplitude `A` (m, along x) dies away, channel by channel: the rate b (1/s) at which the AMPLITUDE falls, averaged over a swing. Drag that goes as the speed
+ * (Stokes, the pivot) gives the same b at every amplitude; drag that goes as the speed squared (the bob and the thread in air) gives a b that is proportional to the amplitude —
+ * 4/(3π) · c · ω · A / m' — so a swing is not quite exponential: it dies faster while it is large.
+ */
+export function decayRates(p, A) {
+  const w = Math.sqrt(p.w2); const k = 4 / (3 * Math.PI);
+  const stokes = p.cs / (2 * p.mIn); const pivot = p.cp / (2 * p.mIn);
+  const bob = (k * p.cb * w * A) / p.mIn; const thread = (k * p.ct * w * A) / p.mIn;
+  return { stokes, pivot, bob, thread, total: stokes + pivot + bob + thread };
+}
+/** The amplitude after `t` seconds of a swing begun at `A0`, from dA/dt = −βA − κA² (β the viscous rate, κ the quadratic one): the law the integrator should follow to the order of the damping per swing. */
+export function ampLaw(p) {
+  const w = Math.sqrt(p.w2); const beta = (p.cs + p.cp) / (2 * p.mIn); const kappa = ((4 / (3 * Math.PI)) * (p.cb + p.ct) * w) / p.mIn;
+  return (A0, t) => {
+    if (beta * t < 1e-9) return A0 / (1 + kappa * A0 * t);
+    const e = Math.exp(-beta * t);
+    return (A0 * e) / (1 + ((kappa * A0) / beta) * (1 - e));
   };
 }
 

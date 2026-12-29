@@ -50,7 +50,8 @@ export function createTubeStore(cfg) {
     opts: Object.fromEntries(Object.entries(cfg.options ?? {}).map(([k, o]) => [k, o.default])),
     analysis: cfg.analyse([], {}),
   });
-  const bathT = (tube) => { const b = baths[tube.bath] ?? baths.air; return b.T === 'room' ? roomC : b.T; };
+  /** A bath's temperature: a number, 'room', or a function of the store's state (a hot plate with a dial). */
+  const bathT = (tube, s) => { const b = baths[tube.bath] ?? baths.air; return b.T === 'room' ? roomC : typeof b.T === 'function' ? b.T(s) : b.T; };
   const maxUnits = (id) => cfg.reagents.find((r) => r.id === id)?.maxUnits ?? 20;
   const setTube = (s, id, fn) => s.tubes.map((t) => (t.id === id ? fn(t) : t));
 
@@ -63,7 +64,7 @@ export function createTubeStore(cfg) {
       let moved = false;
       const tubes = s.tubes.map((t0) => {
         let t = t0;
-        const target = bathT(t); const b = baths[t.bath] ?? baths.air;
+        const target = bathT(t, s); const b = baths[t.bath] ?? baths.air;
         if (t.tempC !== target || t.obsT !== target) {
           moved = true;
           const settling = Math.abs(target - t.tempC) < 0.02;

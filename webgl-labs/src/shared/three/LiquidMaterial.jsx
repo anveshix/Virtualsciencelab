@@ -65,6 +65,8 @@ const fragmentShader = /* glsl */ `
   uniform vec4  uPrecip;         // rgb colour of a suspended phase, a = amount
   uniform vec4  uBed;            // rgb colour of a settled bed, a = its height
   uniform float uSparkle;        // 0…1 dissolved gas coming out of solution
+  uniform vec2  uLayerY;         // an immiscible second liquid fills this band of the vessel (lo, hi); hi ≤ lo: none
+  uniform vec3  uLayerAbsorb;    // α per RGB channel of that liquid, per scene unit of path
   uniform float uSurfaceView;    // 1: the floor and the far wall are seen THROUGH THE SURFACE (see main), 0: the original look
   uniform vec3  uRoom;           // radiance of the room behind the vessel
 
@@ -114,6 +116,9 @@ const fragmentShader = /* glsl */ `
 
     /* Beer–Lambert, against the room behind. */
     vec3 T = exp(-uAbsorb * path);
+    float hasLayer = step(0.0005, uLayerY.y - uLayerY.x);
+    float inLayer = hasLayer * step(uLayerY.x, vLocal.y) * (1.0 - step(uLayerY.y, vLocal.y));
+    T = mix(T, exp(-uLayerAbsorb * path), inLayer);
     vec3 colour = uRoom * T;
 
     /* Turbidity: scattering whitens rather than tints. */
@@ -128,6 +133,10 @@ const fragmentShader = /* glsl */ `
     float bedTop = uBed.a * (1.0 + 0.10 * (noise(vLocal * 40.0) - 0.5));
     float inBed = 1.0 - smoothstep(bedTop - 0.012, bedTop + 0.012, vLocal.y);
     colour = mix(colour, uBed.rgb * uRoom * (0.82 + 0.28 * noise(vLocal * 60.0)), inBed * step(0.0005, uBed.a));
+
+    /* The line where the two liquids meet: a thin bright seam. */
+    float seam = hasLayer * (1.0 - smoothstep(0.0, 0.007, min(abs(vLocal.y - uLayerY.x), abs(vLocal.y - uLayerY.y))));
+    colour += vec3(0.07, 0.08, 0.10) * seam;
 
     /* Dissolved gas leaving solution: bright points through the liquid. */
     float fizz = smoothstep(0.93, 1.0, noise(vLocal * 70.0 + vec3(0.0, -uTime * 3.0, 0.0)));
@@ -166,6 +175,8 @@ export const LiquidMaterial = shaderMaterial(
     uPrecip: new THREE.Vector4(0.9, 0.9, 0.9, 0),
     uBed: new THREE.Vector4(0.9, 0.9, 0.9, 0),
     uSparkle: 0,
+    uLayerY: new THREE.Vector2(0, 0),
+    uLayerAbsorb: new THREE.Vector3(0, 0, 0),
     uSurfaceView: 0,
     uRoom: new THREE.Color(0.96, 0.97, 1.0),
   },
@@ -188,6 +199,7 @@ extend({ LiquidMaterial });
  *   topY n           surface height            meniscus n        climb height
  *   agitation n      schlieren n               sparkle n
  *   precip [r,g,b,a] bed [r,g,b,height]        time n
+ *   layerY [lo,hi]   a band (object-space y) filled by a second, immiscible liquid with absorption layerAbsorb [r,g,b]; [0,0] = none
  *   surfaceView 0|1  1 = colour the floor and the far wall by the liquid above them (shallow pools seen from above); 0 = the original look
  */
 export function setLiquid(mat, p) {
@@ -204,6 +216,8 @@ export function setLiquid(mat, p) {
   if (p.schlieren !== undefined) u.uSchlieren.value = p.schlieren;
   if (p.sparkle !== undefined) u.uSparkle.value = p.sparkle;
   if (p.surfaceView !== undefined) u.uSurfaceView.value = p.surfaceView;
+  if (p.layerY) u.uLayerY.value.set(p.layerY[0], p.layerY[1]);
+  if (p.layerAbsorb) u.uLayerAbsorb.value.set(p.layerAbsorb[0], p.layerAbsorb[1], p.layerAbsorb[2]);
   if (p.precip) u.uPrecip.value.set(p.precip[0], p.precip[1], p.precip[2], p.precip[3]);
   if (p.bed) u.uBed.value.set(p.bed[0], p.bed[1], p.bed[2], p.bed[3]);
 }

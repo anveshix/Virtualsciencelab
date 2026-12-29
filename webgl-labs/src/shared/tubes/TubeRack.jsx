@@ -33,6 +33,8 @@ const SHELF_Z = -0.82;
 const DROP_S = 0.13;                    // seconds between drops
 
 const hexToLinear = (hex) => new THREE.Color(hex);
+const NO_BAND = [0, 0];
+const NO_ABSORB = [0, 0, 0];
 
 /** A letter on a small rounded square — the label on a tube or a bottle. */
 function useLabelTexture(text, bg, fg = '#0b1220') {
@@ -57,7 +59,8 @@ function BottleLabel({ text }) {
   return <mesh position={[0, 0.15, 0.0815]}><planeGeometry args={[0.13, 0.13]} /><meshBasicMaterial map={map} transparent toneMapped={false} /></mesh>;
 }
 
-export function TubeRack({ store, cfg }) {
+/** `Extra({ index, def })`, if given, is drawn inside each tube's group (a mirror on the glass, a label, a stopper). */
+export function TubeRack({ store, cfg, Extra = null }) {
   const n = cfg.tubes.length;
   const tubeRefs = useRef(cfg.tubes.map(() => ({ current: null })));
   const groups = useRef(cfg.tubes.map(() => ({ current: null })));
@@ -83,7 +86,10 @@ export function TubeRack({ store, cfg }) {
     let hotUsed = false;
     s.tubes.forEach((tube, i) => {
       const o = tube.obs;
-      const level = Math.min(heightAtVolume(TUBE, (cfg.volume ?? ((c) => c.volumeMl))(tube.content)), 0.96);
+      const level = Math.min(heightAtVolume(TUBE, (cfg.volume ?? ((c) => c.volumeMl))(tube.content, o)), 0.96);
+      /* A second liquid that does not mix: a band of the column (above the water, below it, or all of it) with its own colour. */
+      const lay = o.layer ?? null;
+      const band = !lay ? NO_BAND : lay.pos === 'all' ? [0, level] : lay.pos === 'bottom' ? [0, Math.min(level, heightAtVolume(TUBE, lay.mL))] : [Math.min(level, heightAtVolume(TUBE, tube.content.volumeMl)), level];
       /* A precipitate hangs in the liquid just after it forms, then settles into a bed. */
       const settled = 1 - Math.exp(-Math.max(0, s.elapsed - tube.doseAt) / Math.max(0.5, o.settleTau ?? 45));
       const pc = o.precip ?? [1, 1, 1, 0]; const bd = o.bed ?? [1, 1, 1, 0];
@@ -91,6 +97,7 @@ export function TubeRack({ store, cfg }) {
         time: t, topY: level, absorb: sceneAbsorption(o.colour.linear, cfg.pathCm ?? 1.4),
         scatter: (o.scatter ?? 0) * (1 - settled), scatterColour: o.scatterColour, precip: [pc[0], pc[1], pc[2], pc[3] * (1 - settled)], bed: [bd[0], bd[1], bd[2], bd[3] * settled],
         agitation: o.agitation ?? 0,
+        layerY: band, layerAbsorb: lay ? sceneAbsorption(lay.linear, cfg.pathCm ?? 1.4) : NO_ABSORB,
       });
       /* A tube in a bath is lifted out of the rack and stood in it. */
       const at = tube.bath !== 'air' ? BATH_AT[tube.bath] : null;
@@ -170,6 +177,7 @@ export function TubeRack({ store, cfg }) {
           </mesh>
           <TubeLabel text={def.label} colour={def.tag ?? '#38bdf8'} />
           <group ref={bubbles.current[i]} visible={false}>{seeds.map((sd, j) => <mesh key={j} geometry={bubbleGeo} material={bubbleMat} />)}</group>
+          {Extra ? <Extra index={i} def={def} /> : null}
         </group>
       ))}
 

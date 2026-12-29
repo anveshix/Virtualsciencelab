@@ -19,6 +19,8 @@ export const COMPONENTS = [
   { id: 'Ba', z: 2 }, { id: 'Al', z: 3 }, { id: 'Ag', z: 1 }, { id: 'NH3', z: 0 },
   { id: 'CO3', z: -2 }, { id: 'SO4', z: -2 }, { id: 'ox', z: -2 }, { id: 'Cl', z: -1 }, { id: 'CrO4', z: -2 }, { id: 'FC', z: -4 }, { id: 'SCN', z: -1 }, { id: 'OAc', z: -1 },
   { id: 'CN', z: -1 }, { id: 'S', z: -2 }, { id: 'NP', z: -2 },
+  /* Permanganate and what it becomes in acid. Mn²⁺ forms no species here: its hydroxide is not in the tests that use it. */
+  { id: 'MnO4', z: -1 }, { id: 'Mn', z: 2 },
 ];
 
 const sp = (id, z, nu, logK, dH = 0) => ({ id, z, nu, logK, dH });
@@ -258,6 +260,9 @@ export const BANDS = {
   NP: [{ l0: 498, eps: 8, sigma: 60 }, { l0: 395, eps: 25, sigma: 40 }],
   NPS: [{ l0: 565, eps: 6000, sigma: 55 }, { l0: 400, eps: 600, sigma: 50 }],
   PbOAc: [],
+  /* MnO₄⁻: the vibrational progression of the 525 nm band (ε 2400 M⁻¹ cm⁻¹ at the peak) and the ultraviolet band at 311 nm; Mn²⁺ is all but colourless (ε 0.04). */
+  MnO4: [{ l0: 507, eps: 1500, sigma: 13 }, { l0: 525, eps: 2400, sigma: 13 }, { l0: 545, eps: 2200, sigma: 13 }, { l0: 566, eps: 900, sigma: 14 }, { l0: 311, eps: 1830, sigma: 26 }],
+  Mn: [{ l0: 400, eps: 0.04, sigma: 70 }],
 };
 
 /**
@@ -283,6 +288,9 @@ export const REAGENTS = [
   { id: 'feso4', label: 'Iron(II) sulfate, fresh', short: 'FeSO₄', formula: '0.5 M FeSO₄', conc: { Fe2: 0.5, SO4: 0.5 }, swatch: '#bfe3c2' },
   { id: 'h2so4c', label: 'Concentrated sulfuric acid', short: 'H₂SO₄ c', formula: '18 M H₂SO₄', conc: { SO4: 18 }, swatch: '#f0e8d0', kind: 'concAcid', maxUnits: 10 },
 ];
+
+/** Dilute potassium permanganate, for the oxalate test and for anything that reduces it. Not on every shelf: a lab adds it. */
+export const PERMANGANATE = { id: 'kmno4', label: 'Potassium permanganate, dilute', short: 'KMnO₄', formula: '0.02 M KMnO₄', conc: { MnO4: 0.02, K: 0.02 }, swatch: '#7b1fa2', maxUnits: 40 };
 
 /** Henry's law for ammonia: [NH₃]aq = K_H·p, K_H = 57 M/atm at 25 °C, ΔH(solution) = −34.2 kJ/mol. */
 export const HENRY_NH3 = { K25: 57, dH: -34.2 };

@@ -164,11 +164,18 @@ export function mixLayer(content, tempC = 25) {
 }
 
 /** Anything that has come out of solution as a gas has left an open tube: take it out of the content and note the event. */
+/**
+ * Where carbon dioxide leaves a tube as bubbles. At 1 atm a litre holds 0.034 mol of it, and a solution that would hold more than that must give it up — but a tube does not wait for that: the
+ * bubbles form where the acid meets the solid, and where the carbonate is made, at a fraction of it. So a precipitate of a carbonate dissolving in an acid fizzes although the tube as a whole
+ * could hold the gas, and 0.15 mmol of carbonate in a few mL does too. What stays dissolved is that fraction (a quarter), and it goes on escaping in `settle`.
+ */
+const CO2_SAT = 10 ** (16.681 - 18.151);
+const CO2_BUBBLES_AT = 0.25;
 export function degas(content, tempC = 25) {
   const V = content.volumeMl;
   if (V <= 0) return content;
   const sp = solveContent(content, tempC);
-  const gas = (sp.solids?.CO2g ?? 0) * V;
+  const gas = ((sp.solids?.CO2g ?? 0) + Math.max(0, (sp.species?.H2CO3 ?? 0) - CO2_BUBBLES_AT * CO2_SAT)) * V;
   if (gas < 1e-7) return content;
   const mmol = { ...content.mmol, CO3: Math.max(0, (content.mmol.CO3 ?? 0) - gas) };
   return { ...content, mmol, event: { kind: 'CO2', mmol: gas } };
@@ -185,6 +192,16 @@ const VOLATILE = [
 const kRise = (T) => 2 ** ((T - 25) / 12);
 const K_FC = 6e-4;          // Fe²⁺ + 6CN⁻ → [Fe(CN)₆]⁴⁻ in alkaline solution: minutes cold, seconds boiling
 const K_SCN_OX = 0.004;     // hot dilute nitric acid oxidises thiocyanate to sulfate and HCN, over some minutes
+/**
+ * Permanganate and oxalate in acid, 2MnO₄⁻ + 5C₂O₄²⁻ + 16H⁺ → 2Mn²⁺ + 10CO₂ + 8H₂O: the first drop takes the best part of an hour to go at room temperature (Eₐ 100 kJ/mol makes it 200 times
+ * faster at 70 °C and 2000 times at 96 °C), proportional to the oxalate up to 0.02 M, needing acid (it is slow above pH 2 and does not go at all in a neutral solution), and
+ * catalysed by the Mn²⁺ it makes — so the first drop fades slowly and in a rush, and the second at once. Iron(II) takes permanganate up in seconds. Carbonate, chloride, sulfate, nitrate and
+ * ammonium do nothing to it here.
+ */
+const EA_MN = 100e3;
+const K_MN_OX25 = 9e-5;
+const MN_CAT = 1e5;         // the rate goes as 1 + 10 per 10⁻⁴ M of Mn²⁺
+const K_MN_FE = 5;
 
 /**
  * Time passing over a tube. Dissolved gases leave an open tube; iron(II) takes up cyanide (only while it is cyanide ion, not HCN);
@@ -202,9 +219,20 @@ export function settle(content, tempC, dt, prevObs, drift = {}) {
   }
   const acid = prevObs && prevObs.pH < 1.5 && tempC > 85;
   if ((m.SCN ?? 0) > 1e-6 && acid) { drift.SCN = (drift.SCN ?? 0) + (m.SCN) * (1 - Math.exp(-K_SCN_OX * dt)); work = true; }
+  const mn = m.MnO4 ?? 0;
+  if (mn > 1e-8 && prevObs && content.volumeMl > 0) {
+    const V = content.volumeMl; const Tk = tempC + KELVIN;
+    const cOx = (m.ox ?? 0) / V;
+    if (cOx > 1e-6) {
+      const kOx = K_MN_OX25 * Math.exp(-(EA_MN / R) * (1 / Tk - 1 / (25 + KELVIN))) / (1 + 10 ** (prevObs.pH - 1.8)) * Math.min(1, cOx / 0.02) * (1 + MN_CAT * ((m.Mn ?? 0) / V));
+      if (kOx > 1e-9) { drift.MnOx = (drift.MnOx ?? 0) + mn * (1 - Math.exp(-kOx * dt)); work = true; }
+    }
+    if ((m.Fe2 ?? 0) > 1e-8 && prevObs.pH < 3) { drift.MnFe = (drift.MnFe ?? 0) + Math.min(mn, m.Fe2 / 5) * (1 - Math.exp(-K_MN_FE * dt)); work = true; }
+  }
   if (!work) return content;
   const big = VOLATILE.some((g) => (drift[g.key] ?? 0) > 0.02 * Math.max(v[g.key] ?? 0, 20 * g.eps) + g.eps)
-    || (drift.FC ?? 0) > 0.01 * Math.min(m.Fe2 ?? 0, (m.CN ?? 0) / 6) + 1e-5 || (drift.SCN ?? 0) > 0.02 * (m.SCN ?? 0) + 1e-5;
+    || (drift.FC ?? 0) > 0.01 * Math.min(m.Fe2 ?? 0, (m.CN ?? 0) / 6) + 1e-5 || (drift.SCN ?? 0) > 0.02 * (m.SCN ?? 0) + 1e-5
+    || (drift.MnOx ?? 0) + (drift.MnFe ?? 0) > 0.02 * mn + 2e-7;
   if (!big) return content;
   const mmol = { ...m };
   let ev = null;
@@ -216,7 +244,11 @@ export function settle(content, tempC, dt, prevObs, drift = {}) {
   }
   if (drift.FC > 0) { const f = Math.min(drift.FC, mmol.Fe2 ?? 0, (mmol.CN ?? 0) / 6); mmol.Fe2 -= f; mmol.CN -= 6 * f; mmol.FC = (mmol.FC ?? 0) + f; drift.FC = 0; }
   if (drift.SCN > 0) { const o = Math.min(drift.SCN, mmol.SCN ?? 0); mmol.SCN -= o; mmol.SO4 = (mmol.SO4 ?? 0) + o; mmol.CN = (mmol.CN ?? 0) + o; drift.SCN = 0; }
-  return { ...content, mmol, event: ev ?? content.event };
+  let co2 = 0;
+  if (drift.MnOx > 0) { const d = Math.min(drift.MnOx, mmol.MnO4 ?? 0, (mmol.ox ?? 0) / 2.5); mmol.MnO4 -= d; mmol.Mn = (mmol.Mn ?? 0) + d; mmol.ox -= 2.5 * d; co2 += 5 * d; drift.MnOx = 0; }
+  if (drift.MnFe > 0) { const d = Math.min(drift.MnFe, mmol.MnO4 ?? 0, (mmol.Fe2 ?? 0) / 5); mmol.MnO4 -= d; mmol.Mn = (mmol.Mn ?? 0) + d; mmol.Fe2 -= 5 * d; mmol.Fe = (mmol.Fe ?? 0) + 5 * d; drift.MnFe = 0; }
+  const next = { ...content, mmol: co2 > 0 ? { ...mmol, CO3: (mmol.CO3 ?? 0) + co2 } : mmol, event: ev ?? content.event };
+  return co2 > 0 ? degas(next, tempC) : next;
 }
 
 /* ── Words for what is seen ─────────────────────────────────────────────── */

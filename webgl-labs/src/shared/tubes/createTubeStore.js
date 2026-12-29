@@ -125,7 +125,7 @@ export function createTubeStore(cfg) {
 
     record: () => set((s) => {
       const tube = s.tubes.find((t) => t.id === s.active);
-      const row = { id: `${s.log.length}`, trial: s.log.length + 1, ...cfg.row({ tube, obs: tube.obs, ctx: { log: s.log, tubes: s.tubes, opts: s.opts, lab: s.ctx } }) };
+      const row = { id: `${s.log.length}`, trial: s.log.length + 1, ...cfg.row({ tube, obs: tube.obs, ctx: { log: s.log, tubes: s.tubes, opts: s.opts, lab: s.ctx, elapsed: s.elapsed } }) };
       const log = [...s.log, row];
       return { log, analysis: cfg.analyse(log, { tubes: s.tubes, opts: s.opts }) };
     }),

@@ -52,7 +52,7 @@ const statusKey = () => statusOf(get()).key;
   assert.match(phrase('al2so43', 'cation', 0, 0), /white gelatinous precipitate/); assert.match(phrase('al2so43', 'cation', 0, 1), /colourless solution$/, 'aluminate: dissolves in excess NaOH'); assert.match(phrase('al2so43', 'cation', 1, 1), /white gelatinous precipitate/, 'Al(OH)₃ stays in excess NH₃');
   assert.match(phrase('cuso4', 'anion', 0, 1), /white.*milky precipitate/, 'sulfate: BaSO₄ not dissolved by HCl');
   assert.match(phrase('fecl3', 'anion', 0, 0), /white curdy precipitate/); assert.match(phrase('bacl2', 'anion', 0, 2), /faint turbidity|colourless solution/, 'chloride: AgCl dissolves in NH₃');
-  assert.match(phrase('nh42co3', 'anion', 0, 1), /effervescence/); assert.match(phrase('nh42co3', 'anion', 1, 0), /white fine precipitate/); assert.match(phrase('nh42co3', 'anion', 1, 1), /colourless solution$/, 'BaCO₃ dissolves in acid');
+  assert.match(phrase('nh42co3', 'anion', 0, 1), /effervescence/); assert.match(phrase('nh42co3', 'anion', 1, 0), /white fine precipitate/); assert.match(phrase('nh42co3', 'anion', 1, 1), /colourless solution; effervescence/, 'BaCO₃ dissolves in acid, with effervescence');
   assert.match(phrase('cano32', 'anion', 0, 1), /brown ring/);
   ok.push('each ion has its textbook outcome from the bench: Cu pale blue → deep blue in NH₃ and chocolate-brown with ferrocyanide; Fe red-brown, blood-red with SCN⁻, Prussian blue; Zn and Al and Pb white and soluble in excess NaOH (Al not in NH₃); Ca nothing with NH₃, white oxalate; NH₄⁺ gives ammonia that turns litmus; Ba yellow chromate; SO₄²⁻ white and acid-proof; Cl⁻ curdy and soluble in NH₃; CO₃²⁻ effervesces on the solid and its BaCO₃ dissolves in acid; NO₃⁻ the brown ring');
 }

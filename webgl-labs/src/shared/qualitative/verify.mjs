@@ -10,8 +10,8 @@
  *   node verify.mjs
  */
 import assert from 'node:assert/strict';
-import { emptyContent, pour, observe, addReagent, degas, solveContent, describe } from './chemistry.js';
-import { REAGENTS, LIME_WATER } from './ions.js';
+import { emptyContent, pour, observe, addReagent, degas, settle, solveContent, describe } from './chemistry.js';
+import { REAGENTS, LIME_WATER, PERMANGANATE, LASSAIGNE_REAGENTS } from './ions.js';
 import { flame, loadFrom } from './flame.js';
 import { litmusAtMouth, smellOf, hclRod, filmPH, ammoniaPpm } from './devices.js';
 
@@ -46,13 +46,17 @@ const look = (c, T = 25) => describe(observe(c, T));
   const c = dose(c0, 'hcl', 14);                                  // 1.4 mmol HCl: in excess
   const V = c.volumeMl;
   const gas = c.event.mmol;
-  const expected = 0.3 - 10 ** -1.47 * V * 1.0;                  // total − what a litre holds at 1 atm (K_H = 10^−1.47), activity of a neutral ≈ 1
+  const expected = 0.3 - 0.25 * 10 ** -1.47 * V * 1.0;           // total − a quarter of what a litre holds at 1 atm (K_H = 10^−1.47): bubbles form well below saturation, where the acid meets the solid
   near(gas, expected, 0.02 * 0.3 + 0.005, 'CO₂ evolved on acidifying carbonate');
   assert.ok(c.event.kind === 'CO2');
-  ok.push(`acid in excess on 0.30 mmol of carbonate: ${gas.toFixed(3)} mmol of CO₂ comes off; the arithmetic (0.30 − K_H·V = ${expected.toFixed(3)}) gives the same, and what stays dissolved is the 0.034 M a litre holds at one atmosphere`);
+  ok.push(`acid in excess on 0.30 mmol of carbonate: ${gas.toFixed(3)} mmol of CO₂ comes off; the arithmetic (0.30 − ¼·K_H·V = ${expected.toFixed(3)}) gives the same, and what stays dissolved is the 0.0085 M at which a tube starts to bubble (a quarter of the 0.034 M a litre holds at one atmosphere)`);
   const mild = dose(tube({ Na: 0.02, CO3: 0.01 }, 3), 'hcl', 14);
-  assert.ok(!mild.event, 'a dilute carbonate under excess acid stays below saturation: no bubbles');
-  ok.push('a carbonate ten times weaker, the same acid: 0.03 mmol of CO₂ in 3.7 mL is 0.008 M, under the 0.034 M saturation — dissolved, not effervescing');
+  assert.ok(!mild.event, 'a dilute carbonate under excess acid stays below the bubbling level: no bubbles');
+  ok.push('a carbonate ten times weaker, the same acid: 0.03 mmol of CO₂ in 3.7 mL is 0.008 M, under the 0.0085 M a tube bubbles at — dissolved, not effervescing');
+  /* A carbonate precipitate dissolving in acid fizzes (BaCO₃ in HCl, CaCO₃ in acetic acid), though 0.125 mmol in 8 mL is only 0.015 M. */
+  const ppt = addReagent(dose(tube({ NH3: 0.1, CO3: 0.05 }, 3), 'cacl2', 10), LASSAIGNE_REAGENTS.find((r) => r.id === 'acoh'), 40 * 0.05, 25);
+  assert.ok(ppt.event?.kind === 'CO2' && ppt.event.mmol > 0.03, `CaCO₃ dissolving in acetic acid effervesces (${ppt.event?.mmol?.toFixed(3)} mmol)`);
+  ok.push(`calcium carbonate dissolving in 2 M acetic acid: ${ppt.event.mmol.toFixed(3)} mmol of CO₂ comes off though the tube as a whole is far from saturated`);
 }
 
 /* ── 3 · Lime water: milky, then — with enough carbon dioxide — less so ───────────────────────────── */
@@ -159,10 +163,51 @@ const look = (c, T = 25) => describe(observe(c, T));
 {
   const c = degas(dose(tube({ Na: 0.2, CO3: 0.1 }), 'hcl', 14), 25);
   const before = c.mmol.CO3;
-  assert.ok(before < 0.3 && before > 0.1, 'the CO₂ that came out is no longer in the tube');
+  assert.ok(before < 0.1 && before > 0.02, 'the CO₂ that came out is no longer in the tube: what is left is about a quarter of the saturation');
   const layered = dose(dose(tube({ Ca: 0.2, NO3: 0.4 }), 'feso4', 20), 'h2so4c', 10);
   assert.ok(layered.layer && layered.layer.mL > 0.49 && layered.layer.acidMmol > 8.9, 'conc. acid run down the side lies as a layer: 0.5 mL of 18 M is 9 mmol');
   ok.push(`gas that comes out of an open tube is taken out of it (${before.toFixed(3)} of 0.300 mmol of carbonate left); 0.5 mL of 18 M H₂SO₄ run down the side is a 9 mmol layer, not part of the solution`);
+}
+
+/* ── 9 · Permanganate: oxalate, carbonate, iron(II), and time ──────────────────────────────────── */
+{
+  const KM = PERMANGANATE; const Rr = { ...R, kmno4: KM, acoh: LASSAIGNE_REAGENTS.find((r) => r.id === 'acoh') };
+  const give = (c, id, drops, T = 25) => addReagent(c, Rr[id], drops * 0.05, T);
+  /** Time over a tube, as the store does it: settle, and look again when something worth looking at has moved. Returns the content and the times at which a fraction of the permanganate was left. */
+  const run = (c0, T, seconds, marks = []) => {
+    let c = c0; let o = observe(c, T); const drift = {}; const first = c.mmol.MnO4 ?? 0; const left = {};
+    for (let t = 0; t < seconds; t += 0.1) {
+      const c2 = settle(c, T, 0.1, o, drift); if (c2 !== c) { c = c2; o = observe(c, T, o); }
+      for (const f of marks) if (left[f] === undefined && (c.mmol.MnO4 ?? 0) <= f * first) left[f] = t;
+    }
+    return { c, o, left, first };
+  };
+  const ox = () => tube({ NH3: 0.2, ox: 0.1 }); const acid = (c) => give(c, 'h2so4', 5);
+  const base = give(acid(ox()), 'kmno4', 1); const o0 = observe(base);
+  assert.ok(!o0.colourless && /purple|pink|violet|magenta/.test(describe(o0)), `a drop of permanganate in acid is purple: ${describe(o0)}`);
+  const cold = run(base, 25, 300); near(cold.c.mmol.MnO4 / cold.first, 1, 0.05, 'cold, permanganate and oxalate in acid are still purple after five minutes');
+  const warm = run(base, 70, 120, [0.5, 0.1, 0.01]); assert.ok(warm.left[0.01] < 60 && warm.left[0.01] > 8, `at 70 °C the first drop goes in under a minute, but not at once (${warm.left[0.01]?.toFixed(1)} s)`);
+  assert.ok(observe(warm.c, 70).colourless, 'and the tube ends colourless');
+  const hot = run(base, 96, 60, [0.01]); assert.ok(hot.left[0.01] < warm.left[0.01] / 3, `boiling is much faster than 70 °C (${hot.left[0.01]?.toFixed(1)} against ${warm.left[0.01]?.toFixed(1)} s)`);
+  const ratioT = warm.left[0.01] / hot.left[0.01];
+  /* The product catalyses it: the second drop goes much faster than the first. */
+  const second = run(give(warm.c, 'kmno4', 1, 70), 70, 60, [0.01]); assert.ok(second.left[0.01] < warm.left[0.01] / 3, `the second drop fades faster than the first (${second.left[0.01]?.toFixed(1)} against ${warm.left[0.01]?.toFixed(1)} s): Mn²⁺ catalyses it`);
+  /* Stoichiometry: 2 MnO₄⁻ + 5 C₂O₄²⁻ → 2 Mn²⁺ + 10 CO₂, in amounts. */
+  const dMn = warm.first - (warm.c.mmol.MnO4 ?? 0); near((warm.c.mmol.Mn ?? 0), dMn, 1e-9, 'the Mn²⁺ made is the MnO₄⁻ lost'); near(base.mmol.ox - warm.c.mmol.ox, 2.5 * dMn, 1e-9, 'and the oxalate used is 5/2 of it');
+  assert.ok((warm.c.mmol.CO3 ?? 0) > 0 && (warm.c.mmol.CO3 ?? 0) <= 5 * dMn + 1e-12, `carbon dioxide is made, at most five times the MnO₄⁻ lost, the rest having left the open tube (${(warm.c.mmol.CO3 ?? 0).toExponential(2)} of ${(5 * dMn).toExponential(2)} mmol)`);
+  /* It needs acid, oxalate, and nothing else will do. */
+  const neutral = run(give(ox(), 'kmno4', 1), 96, 120); assert.ok(neutral.c.mmol.MnO4 / neutral.first > 0.9, 'without acid, oxalate does not decolourise permanganate in two minutes even at 96 °C');
+  const carb = run(give(acid(tube({ NH3: 0.2, CO3: 0.1 })), 'kmno4', 1), 96, 120); near(carb.c.mmol.MnO4 / carb.first, 1, 1e-6, 'carbonate, in acid and boiling, does not touch permanganate');
+  const sulf = run(give(acid(tube({ Cu: 0.1, SO4: 0.1 })), 'kmno4', 1), 96, 120); near(sulf.c.mmol.MnO4 / sulf.first, 1, 1e-6, 'nor does copper(II) sulfate');
+  const fe = run(give(give(tube({ Fe2: 0.1, SO4: 0.1 }), 'h2so4', 2), 'kmno4', 1), 25, 10, [0.01]); assert.ok(fe.left[0.01] < 3, `iron(II) takes permanganate up in a second or two, cold (${fe.left[0.01]?.toFixed(1)} s)`);
+  /* Acetic acid will not do for the permanganate test: it is weak, and the rate falls with the acidity. */
+  const weak = run(give(give(ox(), 'acoh', 5), 'kmno4', 1), 70, 60); assert.ok(weak.c.mmol.MnO4 / weak.first > 0.5, 'acetic acid is too weak an acid for it: after a minute at 70 °C most of the permanganate is still there');
+  /* Calcium oxalate stays in acetic acid and calcium carbonate does not: the other way of telling oxalate from carbonate. */
+  const caox = give(give(ox(), 'cacl2', 10), 'acoh', 20); const cacb = give(give(tube({ NH3: 0.2, CO3: 0.1 }), 'cacl2', 10), 'acoh', 20);
+  assert.ok(has(give(ox(), 'cacl2', 10), 'CaC2O4s') && has(give(tube({ NH3: 0.2, CO3: 0.1 }), 'cacl2', 10), 'CaCO3s'), 'calcium chloride precipitates both');
+  assert.ok(has(caox, 'CaC2O4s') && !has(cacb, 'CaCO3s'), 'but in acetic acid the oxalate precipitate stays and the carbonate one dissolves');
+  const dilHcl = give(ox(), 'hcl', 20); assert.ok(!dilHcl.event, 'oxalate gives no gas with dilute acid'); assert.ok(give(tube({ NH3: 0.2, CO3: 0.1 }), 'hcl', 20).event?.kind === 'CO2', 'carbonate does');
+  ok.push(`permanganate in acid with oxalate: purple (${describe(o0)}), unchanged after 5 min at 25 °C, gone in ${warm.left[0.01].toFixed(0)} s at 70 °C and ${hot.left[0.01].toFixed(0)} s at 96 °C (×${ratioT.toFixed(1)}), the second drop in ${second.left[0.01].toFixed(0)} s (Mn²⁺ catalysis); Mn²⁺ made = MnO₄⁻ lost, oxalate used = 5/2 of it; neutral oxalate, carbonate and copper sulfate leave it alone; iron(II) takes it up in ${fe.left[0.01].toFixed(1)} s; acetic acid is too weak; calcium oxalate survives acetic acid and calcium carbonate does not; oxalate gives no gas with dilute acid, carbonate does.`);
 }
 
 console.log('\nshared/qualitative VERIFIED\n');

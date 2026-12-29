@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { solve, diodeIG, mag, phaseDeg, GMIN } from './mna.js';
 import { mulberry32 } from '../numerics.js';
 import { createCircuitBench } from './createCircuitBench.js';
+import { solveBench } from './net.js';
 import { KINDS, LEAD_R, wireR, shuntR, allTerminals, postWorld, boxR, bridgeF, decR, decMarked, junctionIs } from './parts.js';
 import { needleStep, readNeedle, EYES, PARALLAX_DIV, markLabel, lcOfRange } from './meters.js';
 
@@ -221,6 +222,19 @@ const ACROSS = [['vm.+', 'w.A'], ['vm.-', 'w.B']];
   const t = allTerminals(DEFS); assert.equal(t.length, 2 + 2 + 3 + 2 + 2 + 2, 'every terminal of every part is on the list');
   assert.ok(t.every((x) => x.label.includes(' — ')), 'each is named in words'); const p = postWorld(DEFS[2], 'A'); assert.ok(Number.isFinite(p[0] + p[1] + p[2]), 'and has a place in the world');
   ok.push('wiring: no lead from a post to itself, none twice, three to a post at most; clicking one post and another fixes a lead, clicking it again lets go; a lead can be taken off, or all of them; every terminal is named and placed');
+}
+
+/* ── 9b · A lead with a break inside it ────────────────────────────────────────────────────────────────────────────────────────────────── */
+{
+  const b = bench(); const S = () => b.useStore.getState();
+  for (const [a, c] of [['bat.+', 'key.1'], ['key.2', 'rh.A'], ['rh.C', 'am.+'], ['am.-', 'w.A'], ['w.B', 'bat.-']]) S().connect(a, c);
+  S().setPart('key', { closed: true }); const whole = S().sol.src; assert.ok(whole > 1e-3, 'a closed loop carries current');
+  for (let i = 0; i < 5; i += 1) {
+    const broken = S().leads.map((l, j) => (j === i ? { ...l, broken: true } : l)); const sol = solveBench(DEFS, S().p, broken, LEAD_R);
+    assert.ok(sol.src < 1e-6 && sol.ok, `lead ${i + 1} with a break in it: the loop carries ${sol.src} A`);
+  }
+  const same = solveBench(DEFS, S().p, S().leads.map((l) => ({ ...l })), LEAD_R); assert.equal(same.src, whole, 'and an unbroken lead is the same lead as before');
+  ok.push('a lead with a break in its copper (`broken: true`) looks like any other and passes nothing: each of the five leads of a loop, broken in turn, stops the current; a lead without the flag is unchanged');
 }
 
 /* ── 10 · The bench is a machine, and a fresh bench is fresh ──────────────────────────────────────────────────────────────────────────── */

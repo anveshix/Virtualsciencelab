@@ -3,7 +3,7 @@
  * to the next state of each part. Pure.
  */
 import { solve } from './mna.js';
-import { KINDS, LEAD_R, nodeName } from './parts.js';
+import { KINDS, LEAD_R, OPEN, nodeName } from './parts.js';
 
 /** The netlist: every terminal and every internal point gets a node; every lead is a short length of copper with a resistance; the negative of the first source is the reference. */
 export function buildNet(defs, p, leads, leadR = LEAD_R) {
@@ -15,7 +15,7 @@ export function buildNet(defs, p, leads, leadR = LEAD_R) {
     for (const t of Object.keys(kind.terms)) node(nodeName(d.id, t));
     for (const e of kind.elements(d, p[d.id], (t) => node(nodeName(d.id, t)))) els.push({ ...e, id: `${d.id}:${e.tag}`, part: d.id });
   }
-  for (const L of leads) els.push({ id: `lead${L.id}`, type: 'Z', a: node(L.a), b: node(L.b), zr: leadR, zi: 0 });
+  for (const L of leads) els.push({ id: `lead${L.id}`, type: 'Z', a: node(L.a), b: node(L.b), zr: L.broken ? OPEN : leadR, zi: 0 });   // a lead with a break in its copper looks whole and passes nothing
   const src = els.find((e) => e.type === 'V');
   const g = src ? src.b : 0;
   const swap = (x) => (x === g ? 0 : x === 0 ? g : x);                   // the reference is node 0 by convention

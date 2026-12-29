@@ -31,7 +31,7 @@ export function meterActions({ set, get }, { am = 'am', vm = 'vm', AM, VM, extra
       const n = s.rows.length + 1;
       const row = {
         id: `${n}`, n, rangeA: a.range, rangeV: v.range, fsA: AM.ranges[a.range].fs, fsV: VM.ranges[v.range].fs, ia: Number(a.div.toFixed(2)), vd: Number(v.div.toFixed(2)),
-        I: Number(a.value.toFixed(4)), V: Number(v.value.toFixed(3)), ratio: a.value > 1e-9 ? Number((v.value / a.value).toFixed(2)) : null, note: notes.join('; '), ok, eye: s.eye, ...extra(s),
+        stopA: a.stop, stopV: v.stop, burnt: Boolean(a.burnt || v.burnt), I: Number(a.value.toFixed(4)), V: Number(v.value.toFixed(3)), ratio: a.value > 1e-9 ? Number((v.value / a.value).toFixed(2)) : null, note: notes.join('; '), ok, eye: s.eye, ...extra(s),
         truth: truthOf ? truthOf(s) : { I: Math.abs(s.sol.cur[`${am}:R`] ?? 0), V: Math.abs((s.sol.node[`${vm}.+`] ?? 0) - (s.sol.node[`${vm}.-`] ?? 0)) },
       };
       set((st) => ({ rows: [...st.rows, row], acts: st.acts + 1, message: null }));

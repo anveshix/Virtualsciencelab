@@ -30,7 +30,7 @@ async function resonance(kit, n = 1) {
 /** Bring the bridge up to the place from one side with the buttons, a half millimetre at a time, until the rider is off; returns the span (cm) where it went. */
 async function findFrom(kit, dir) {
   const l0 = await resonance(kit);
-  await kit.action('new-rider'); await kit.action('strike'); await kit.slider('span', Math.round((l0 - dir * 0.9) * 20) / 20);
+  await kit.slider('span', Math.round((l0 - dir * 0.9) * 20) / 20); await kit.action('strike'); await advance(kit, 2); await kit.action('new-rider');
   for (let i = 0; i < 90; i += 1) {
     await advance(kit, 0.3); const s = await state(kit); if (s.rider === 'thrown') return s.span;
     await kit.action(dir > 0 ? 'bp05' : 'bm05');

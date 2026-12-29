@@ -5,26 +5,12 @@
  */
 import { useSonometer as store, reseed } from './engine/useSonometer.js';
 import * as S from '../../../../shared/sonometer/physics.js';
+import { sonoRobot } from '../../../../shared/sonometer/robotKit.mjs';
 
-export const get = () => store.getState();
+const kit = sonoRobot(store);
+export const { get, resonantSpan, sweep } = kit;
 export { reseed };
 export const FORK_SET = S.FORK_IDS;
-
-/** The true span (cm) at which the wire now resonates in mode n with the fork `id`. */
-export function resonantSpan(id = get().forkId, n = 1) {
-  const s = get(); const ph = s.truth(); const fd = S.FORKS[id] * (1 + s.hidden.forkErr[id]);
-  return (S.resonantL(ph.P, n, fd, ph.T, ph.mu) - s.hidden.edgeL - s.hidden.edgeR) * 100;
-}
-/** Bring the bridge up to the resonance from one side, 0.5 mm at a time, with the fork ringing, until the rider goes; returns the span (cm) where it went, or NaN. */
-export function sweep(dir, { from = 0.6, stepMm = 0.5, dwell = 0.3, n = 1, riderAt = 0.5 } = {}) {
-  const s = get(); const l0 = resonantSpan(s.forkId, n);
-  s.centreRider(); get().setRider(riderAt); s.strikeFork(); get().setSpan(l0 - dir * from);
-  for (let i = 0; i < 90; i += 1) {
-    get().advance(dwell); if (get().riderState === 'thrown') return get().span * 100;
-    get().nudgeSpan(dir * stepMm);
-  }
-  return NaN;
-}
 
 export function careful({
   wire = 'steel', forks = FORK_SET, nW = 1, oil = true, tap = true, both = true, surface = 'pad', fresh = true, eye = 'each', n = 1, riderAt = 0.5, record = true,

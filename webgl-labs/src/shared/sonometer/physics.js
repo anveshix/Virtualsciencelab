@@ -34,9 +34,9 @@ export const FORKS = { f256: 256, f288: 288, f320: 320, f384: 384, f480: 480, f5
 export const FORK_IDS = Object.keys(FORKS);
 
 export const WIRES = {
-  steel: { label: 'Steel wire', mark: '0.40 mm', d: 0.40e-3, rho: 7850, E: 200e9, sy: 450e6, Q: 150, ferro: true, hex: '#cbd5e1' },
-  brass: { label: 'Brass wire', mark: '0.46 mm', d: 0.46e-3, rho: 8500, E: 100e9, sy: 250e6, Q: 120, ferro: false, hex: '#e0b04c' },
-  steelThick: { label: 'Thick steel wire', mark: '0.61 mm', d: 0.61e-3, rho: 7850, E: 200e9, sy: 450e6, Q: 140, ferro: true, hex: '#94a3b8' },
+  steel: { label: 'Steel wire', mark: '0.40 mm', d: 0.40e-3, rho: 7850, E: 200e9, sy: 640e6, Q: 150, ferro: true, hex: '#cbd5e1' },
+  brass: { label: 'Brass wire', mark: '0.46 mm', d: 0.46e-3, rho: 8500, E: 100e9, sy: 400e6, Q: 120, ferro: false, hex: '#e0b04c' },
+  steelThick: { label: 'Thick steel wire', mark: '0.61 mm', d: 0.61e-3, rho: 7850, E: 200e9, sy: 640e6, Q: 140, ferro: true, hex: '#94a3b8' },
 };
 export const WIRE_IDS = Object.keys(WIRES);
 

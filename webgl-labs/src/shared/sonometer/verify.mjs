@@ -152,7 +152,7 @@ const limp = (P) => ({ ...P, EI: 0 });
   /* determinism: the same seed and the same session give the same bench */
   const r1 = mk(); const r2 = mk(); assert.deepEqual(r1.s().hidden, r2.s().hidden, 'the same seed, the same bench');
   /* a wire loaded past its limit creeps, and it is not the same wire again until it is replaced */
-  const c = mk(); c.s().setWire('brass'); c.s().setLoad(8); c.s().tap(); const Ty = c.s().truth().P.Ty; const T = c.s().truth().T;
+  const c = mk({ maxWeights: 15 }); c.s().setWire('brass'); c.s().setLoad(15); c.s().tap(); const Ty = c.s().truth().P.Ty; const T = c.s().truth().T;
   if (T > Ty) { c.s().advance(60); assert.equal(c.wire.state, 'stretched', 'brass held beyond its elastic limit creeps and stays stretched'); assert.ok(c.s().creep > 5e-4); const k0 = c.s().creep; c.s().advance(30); assert.ok(c.s().creep > k0, 'and goes on creeping'); c.s().setLoad(0); c.s().advance(30); }
   else { assert.ok(false, 'the test load must be past the limit'); }
   c.s().newWire(); assert.equal(c.wire.state, 'sound', 'a new wire is sound'); assert.equal(c.s().creep, 0);

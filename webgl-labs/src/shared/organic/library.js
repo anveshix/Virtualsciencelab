@@ -34,7 +34,17 @@ export const BAND = {
   I2: [{ l0: 355, eps: 24000, sigma: 33 }, { l0: 460, eps: 650, sigma: 75 }],
   Azo: [{ l0: 485, eps: 9000, sigma: 42 }],
   Nitrite: [],
+  /* Food tests: the starch–iodine helix (per mmol of I₂ in it), the violet condensation product of furfural and α-naphthol and the brown that α-naphthol makes in acid on its own, the copper–peptide complex of the biuret reaction (per Cu), nitrated tyrosine (acid and phenolate forms) */
+  IS: [{ l0: 605, eps: 6000, sigma: 70 }, { l0: 470, eps: 800, sigma: 90 }],
+  Furf: [{ l0: 565, eps: 9000, sigma: 62 }],
+  NaphBr: [{ l0: 470, eps: 2500, sigma: 95 }],
+  CuBi: [{ l0: 545, eps: 130, sigma: 65 }],
+  NitroH: [{ l0: 360, eps: 2800, sigma: 45 }, { l0: 420, eps: 350, sigma: 55 }],
+  NitroA: [{ l0: 430, eps: 4400, sigma: 52 }],
+  Olive: [{ l0: 425, eps: 1, sigma: 45 }],
 };
+/** The molar absorptivity of a list of Gaussian bands at `nm` (M⁻¹ cm⁻¹). */
+export const epsAt = (bands, nm) => bands.reduce((a, b) => a + b.eps * Math.exp(-0.5 * ((nm - b.l0) / b.sigma) ** 2), 0);
 
 /** Solids: how they look, what they weigh, how fast they settle. */
 export const SOLID_INFO = {
@@ -55,6 +65,9 @@ export const SOLID_INFO = {
   tia: { M: 470.8, hex: '#cfc3b4', look: 'off-white', texture: 'flocculent', tau: 25, name: '2,4,6-triiodoaniline' },
   azo: { M: 248.3, hex: '#e4501e', look: 'orange-red', texture: 'fine', tau: 14, name: '1-phenylazo-2-naphthol' },
   dzam: { M: 197.2, hex: '#f1cf1f', look: 'yellow', texture: 'fine', tau: 20, name: 'diazoaminobenzene' },
+  char: { M: 12.01, hex: '#14120f', look: 'black', texture: 'fine', tau: 30, name: 'carbon (charred sugar)' },
+  curd: { M: 110, hex: '#f3efe3', look: 'white', texture: 'curdy', tau: 18, name: 'coagulated protein' },
+  Cu2Ostale: { M: 143.1, hex: '#a8381f', look: 'brick-red', texture: 'crystalline', tau: 12, name: 'copper(I) oxide left in an old reagent' },
 };
 
 /* ── Compounds ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -73,6 +86,15 @@ export const COMPOUNDS = {
   bza: { id: 'bza', name: 'benzaldehyde', formula: 'C₆H₅CHO', M: 106.12, rho: 1.044, kind: 'immiscible', sol: 0.03, pvap: 0.17, gamma: 1e3, thr: 0.04, irr: 20, smell: 'the smell of bitter almonds', look: 'a colourless, oily liquid', dense: 'bottom' },
   acetone: { id: 'acetone', name: 'propanone', formula: 'CH₃COCH₃', M: 58.08, rho: 0.784, kind: 'miscible', pvap: 30.6, gamma: 6.7, thr: 20, irr: 1000, smell: 'a sweet, sharp smell, like nail-varnish remover', look: 'a colourless, mobile liquid' },
   acetic: { id: 'acetic', name: 'ethanoic acid', formula: 'CH₃COOH', M: 60.05, kind: 'solution', mmolPerMl: 2.0, pvap: 2.1, gamma: 1, thr: 0.3, irr: 25, smell: 'a sharp smell of vinegar', look: 'a colourless solution (2 M)' },
+  /* Food samples (XII-CHE-I01). `contents` is what a mL of the bottle holds (mmol of each component; carbohydrates by their molar mass, protein as peptide bonds, ring amino acids that can be nitrated, and the residues that coagulate), `perMl` what a drop leaves on paper (mg per mL). */
+  glucose: { id: 'glucose', name: 'glucose solution', kind: 'mixture', contents: { glucose: 0.2775 }, perMl: { water: 950, fat: 0, dry: 50 }, look: 'a clear, colourless solution' },
+  sucrose: { id: 'sucrose', name: 'sucrose solution', kind: 'mixture', contents: { sucrose: 0.1461 }, perMl: { water: 950, fat: 0, dry: 50 }, look: 'a clear, colourless solution' },
+  starch: { id: 'starch', name: 'starch solution', kind: 'mixture', contents: { starch: 0.0617 }, perMl: { water: 990, fat: 0, dry: 10 }, look: 'a faintly opalescent, colourless liquid' },
+  oil: { id: 'oil', name: 'olive oil', formula: 'triolein', M: 885.4, rho: 0.913, kind: 'immiscible', sol: 0, perMl: { water: 0, fat: 913, dry: 0 }, pvap: 2e-5, gamma: 1, thr: 0.5, irr: 50, smell: 'a faint, fruity smell', look: 'a pale golden-green, slow-moving oily liquid', dense: 'top' },
+  albumin: { id: 'albumin', name: 'egg albumin solution', kind: 'mixture', contents: { peptide: 0.4545, arom: 0.0155, coag: 0.4545 }, perMl: { water: 950, fat: 0, dry: 50 }, look: 'a clear, very pale yellow solution that froths when it is shaken' },
+  gelatin: { id: 'gelatin', name: 'gelatin solution', kind: 'mixture', contents: { peptide: 0.5435, arom: 0.0016 }, perMl: { water: 950, fat: 0, dry: 50 }, look: 'a clear, colourless, slightly sticky solution' },
+  milk: { id: 'milk', name: 'milk', kind: 'mixture', contents: { lactose: 0.1402, milkfat: 0.0395, peptide: 0.30, arom: 0.021, coag: 0.24 }, perMl: { water: 870, fat: 35, dry: 81 }, look: 'a white, opaque liquid' },
+  potato: { id: 'potato', name: 'potato extract', kind: 'mixture', contents: { starch: 0.0925 }, perMl: { water: 975, fat: 0, dry: 15 }, look: 'a cloudy, grey-white liquid with a pale sediment' },
   aniline: { id: 'aniline', name: 'aniline', formula: 'C₆H₅NH₂', M: 93.13, rho: 1.022, kind: 'immiscible', sol: 0.39, pvap: 0.089, gamma: 130, thr: 0.6, irr: 5, smell: 'a rank, fishy, oily smell', look: 'a colourless to brownish, oily liquid', dense: 'bottom' },
 };
 
@@ -85,6 +107,9 @@ export const LIQUIDS = {
   dbh: { M: 243.97, rho: 1.59, sol: 0, product: true },                    // 1,2-dibromohexane
   ipaCl: { M: 78.54, rho: 0.86, sol: 0.08, product: true },                // 2-chloropropane
   etCl: { M: 64.51, rho: 0.89, sol: 0.1, product: true },
+  oil: { M: 885.4, rho: 0.913, sol: 0, tint: { bands: BAND.Olive, conc: 0.35 } },    // triolein: olive oil
+  ofa: { M: 282.5, rho: 0.895, sol: 0, product: true },                                // oleic acid, what is left of a fat when its glycerol has gone as acrolein
+  h2so4c: { M: 98.08, rho: 1.84, sol: 0, strat: true },                                // concentrated sulfuric acid: a heavy layer until it is mixed, and then it is dissolved (chemistry.js shake)
 };
 
 /** Vapour pressures of what a tube can give off, beyond the compounds' own: bromine, nitrogen dioxide, iodoform's antiseptic smell, phenol from a decomposed diazonium. */
@@ -109,6 +134,14 @@ export const REAGENTS = {
   nahco3: { id: 'nahco3', short: 'NaHCO₃', formula: '0.6 M NaHCO₃', conc: { carbonate: 0.6, Na: 0.6 }, swatch: '#eef3f8' },
   nano2: { id: 'nano2', short: 'NaNO₂', formula: '10 % NaNO₂ (1.45 M)', conc: { nitrite: 1.45, Na: 1.45 }, swatch: '#f3f1e6', maxUnits: 40 },
   hcl: { id: 'hcl', short: 'HCl', formula: '2 M HCl', conc: { Xs: 2.0 }, swatch: '#f3efc4', maxUnits: 60 },
+  molisch: { id: 'molisch', short: 'α-naph.', formula: "Molisch's reagent: 5 % α-naphthol in ethanol", conc: { anaph: 0.35 }, swatch: '#d9c9a8', maxUnits: 20 },
+  h2so4c: { id: 'h2so4c', short: 'H₂SO₄', formula: 'concentrated sulfuric acid (98 %, 18.4 M)', conc: { h2so4c: 18.4 }, layer: true, swatch: '#e8e4d0', maxUnits: 40 },
+  fehOld: { id: 'fehOld', short: 'Fehl. mix', formula: "Fehling's solution, A and B ready-mixed three weeks ago (a red deposit has settled in the bottle)", conc: { Cu2: 0.132, Tart: 0.615, Na: 2.48, Xs: 1.23 }, solids: { Cu2Ostale: 0.0035 }, swatch: '#5b7fb5', maxUnits: 60 },
+  naohc: { id: 'naohc', short: 'NaOH 40%', formula: '40 % NaOH (10 M)', conc: { Na: 10 }, swatch: '#cfe0f5', maxUnits: 60 },
+  iodineD: { id: 'iodineD', short: 'I₂/KI', formula: 'iodine solution, 0.005 M in potassium iodide', conc: { I2: 0.005 }, swatch: '#b8862c', maxUnits: 40 },
+  khso4: { id: 'khso4', short: 'KHSO₄', formula: 'potassium hydrogensulfate crystals (a pinch is about 0.1 g)', conc: { khso4: 0.74 }, unit: 'pinch', mlPer: 0, swatch: '#f2f2ee', maxUnits: 6 },
+  cuso4: { id: 'cuso4', short: 'CuSO₄', formula: '1 % copper(II) sulfate (0.04 M)', conc: { Cu2: 0.04 }, swatch: '#4a90e2', maxUnits: 40 },
+  hno3: { id: 'hno3', short: 'HNO₃', formula: 'concentrated nitric acid (15.8 M)', conc: { Xs: 15.8, HNO3: 15.8 }, swatch: '#f5e9a8', maxUnits: 40 },
   naphthol: { id: 'naphthol', short: 'β-naph.', formula: 'β-naphthol, 0.7 M in 2.5 M NaOH', conc: { naphthol: 0.7, Na: 2.5 }, swatch: '#e7dcc8', maxUnits: 60 },
 };
 
@@ -181,9 +214,50 @@ export const REACTIONS = [
   { id: 'hno2-decompose', eat: { nitrite: 2 }, make: { 'g:NOx': 1 }, rate: (x) => 5e-3 * arr(x.T, 70) * x.sp.hno2 ** 2 * x.Vt },
 ];
 
+
+/* ── Food chemistry (XII-CHE-I01) ───────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+/**
+ * The carbohydrates, with what is different between them: `ring` how fast conc. sulfuric acid turns them to furfurals that α-naphthol condenses with (ketoses and sucrose, which has
+ * fructose in it, fastest), `char` how fast the same acid chars them, `feh` the rate of the copper(II) reduction of Fehling's solution at 25 °C (zero for a sugar that has no free
+ * carbonyl: sucrose, and starch whose one reducing end in thousands does not count).
+ */
+export const CARB = {
+  glucose: { name: 'glucose', ring: 1.0, char: 0.6, feh: 6.2e-4 },
+  fructose: { name: 'fructose', ring: 2.5, char: 1.0, feh: 1.3e-3 },
+  sucrose: { name: 'sucrose', ring: 2.0, char: 1.2, feh: 0 },
+  lactose: { name: 'lactose', ring: 0.6, char: 0.5, feh: 3.5e-4 },
+  starch: { name: 'starch', ring: 1.0, char: 0.6, feh: 0 },
+};
+const FATS = ['oil', 'milkfat'];
+const carbRx = (make) => Object.entries(CARB).flatMap(([k, c]) => make(k, c) ?? []);
+
+REACTIONS.push(
+  /* Molisch: at the junction of the water and the acid, sugars dehydrate to furfurals that condense with α-naphthol to a violet dye; α-naphthol alone goes brown. ringOn is 1 at an interface, the share of acid mixed in otherwise */
+  ...carbRx((k, c) => ({ id: `molisch-${k}`, eat: { [k]: 1, anaph: 1 }, make: { ringV: 1 }, rate: (x) => 0.1 * c.ring * arr(x.T, 50) * x.ca(k) * x.ca('anaph') * x.sp.V * x.sp.ringOn })),
+  { id: 'naph-brown', eat: { anaph: 1 }, make: { nbr: 1 }, rate: (x) => 0.002 * arr(x.T, 50) * x.ca('anaph') * x.sp.V * x.sp.ringOn },
+  /* Hot, strong sulfuric acid takes the water out of a sugar and leaves carbon (six carbons a molecule); dry KHSO₄ at flame heat does the same, and a dry sugar in the flame chars on its own, a quarter as fast */
+  ...carbRx((k, c) => ({ id: `char-${k}`, eat: { [k]: 1 }, make: { 's:char': 6 }, rate: (x) => 5e-3 * c.char * arr(x.T, 75) * x.ca(k) * Math.max(x.sp.V, 1e-3) * (x.sp.aH ** 2 + 0.8 * x.sp.khso4Dry + (x.sp.dry ? 0.25 : 0)) })),
+
+  /* Fehling's: five Cu²⁺ a sugar molecule (the empirical Fehling factor), taken from the tartrate complex, in hot alkali */
+  ...carbRx((k, c) => (c.feh ? { id: `feh-${k}`, eat: { [k]: 1, Cu2: 5 }, make: { 's:Cu2O': 2.5, acetic: 1, Xs: 10 }, rate: (x) => c.feh * arr(x.T, 80) * x.c(k) * (x.sp.CuT / x.Vt) * x.Vt, cap: (x) => x.sp.CuT / 5 } : null)),
+
+  /* Hydrolysis in acid: the glycosidic bond goes by a proton-catalysed path, sucrose in minutes at 96 °C, starch far more slowly */
+  { id: 'hyd-sucrose', eat: { sucrose: 1 }, make: { glucose: 1, fructose: 1 }, rate: (x) => 2e-4 * arr(x.T, 108) * x.sp.h * x.c('sucrose') * x.Vt },
+  { id: 'hyd-starch', eat: { starch: 1 }, make: { glucose: 1 }, rate: (x) => 4e-7 * arr(x.T, 120) * x.sp.h * x.c('starch') * x.Vt },
+
+  /* Proteins in strong acid come out of solution as a white curd; the ring amino acids (tyrosine, tryptophan) are nitrated by hot concentrated nitric acid, a third of them to the yellow nitro compound; sugars are oxidised to brown fumes */
+  { id: 'coagulate', eat: { coag: 1 }, make: { 's:curd': 1 }, rate: (x) => 0.5 * x.c('coag') * x.Vt / (1 + 10 ** (x.pH - 1)) },
+  { id: 'nitrate-arom', eat: { arom: 1, HNO3: 1 }, make: { nitro: 0.35 }, rate: (x) => 4.8e-6 * arr(x.T, 70) * x.c('arom') * x.c('HNO3') ** 2 * x.Vt },
+  ...carbRx((k) => ({ id: `hno3-${k}`, eat: { [k]: 1, HNO3: 6 }, make: { 'g:NOx': 6 }, rate: (x) => 3e-6 * arr(x.T, 80) * x.c(k) * x.c('HNO3') * x.Vt })),
+
+  /* A fat heated with KHSO₄ loses its glycerol as acrolein: the acid dehydrates it from about 150 °C (half a minute to make most of it at 200 °C, nothing in boiling water); with no acid it takes the heat of the flame itself, and then only slowly */
+  ...FATS.map((f) => ({ id: `acrolein-${f}`, eat: { [f]: 1 }, make: { 'g:acrolein': 1, ofa: 3 }, rate: (x) => (1.8e-10 * arr(x.T, 145) * Math.min(1, x.n('khso4') / 0.3) + 1.7e-19 * arr(x.T, 190)) * x.n(f) })),
+);
+
 /** What the notebook calls each reagent, and which tube dosing makes which test. */
 export const TEST_OF = {
   br2: 'bromine water', baeyer: "Baeyer's reagent", can: 'ceric ammonium nitrate', lucas: "Lucas reagent", fecl3: 'neutral ferric chloride', dnp: '2,4-DNP',
   nahco3: 'sodium hydrogencarbonate', iodine: 'iodoform (I₂/NaOH)', agno3: "Tollens' reagent", fehA: "Fehling's solution", fehB: "Fehling's solution",
   nano2: 'diazotisation', naphthol: 'coupling with β-naphthol',
+  molisch: "Molisch's reagent", h2so4c: 'concentrated sulfuric acid', fehOld: "Fehling's solution (old)", naohc: 'concentrated alkali', iodineD: 'iodine solution', khso4: 'potassium hydrogensulfate', cuso4: 'copper(II) sulfate', hno3: 'concentrated nitric acid',
 };

@@ -67,6 +67,8 @@ const fragmentShader = /* glsl */ `
   uniform float uSparkle;        // 0…1 dissolved gas coming out of solution
   uniform vec2  uLayerY;         // an immiscible second liquid fills this band of the vessel (lo, hi); hi ≤ lo: none
   uniform vec3  uLayerAbsorb;    // α per RGB channel of that liquid, per scene unit of path
+  uniform vec2  uRingY;          // a thin ring where two liquids meet: centre and half-thickness of the band (half-thickness 0: none)
+  uniform vec3  uRingAbsorb;     // α per RGB channel of the ring, per scene unit of path, on top of whatever liquid it sits in
   uniform float uSurfaceView;    // 1: the floor and the far wall are seen THROUGH THE SURFACE (see main), 0: the original look
   uniform vec3  uRoom;           // radiance of the room behind the vessel
 
@@ -119,6 +121,8 @@ const fragmentShader = /* glsl */ `
     float hasLayer = step(0.0005, uLayerY.y - uLayerY.x);
     float inLayer = hasLayer * step(uLayerY.x, vLocal.y) * (1.0 - step(uLayerY.y, vLocal.y));
     T = mix(T, exp(-uLayerAbsorb * path), inLayer);
+    float inRing = step(0.0005, uRingY.y) * (1.0 - smoothstep(uRingY.y * 0.55, uRingY.y, abs(vLocal.y - uRingY.x)));
+    T *= mix(vec3(1.0), exp(-uRingAbsorb * path), inRing);
     vec3 colour = uRoom * T;
 
     /* Turbidity: scattering whitens rather than tints. */
@@ -177,6 +181,8 @@ export const LiquidMaterial = shaderMaterial(
     uSparkle: 0,
     uLayerY: new THREE.Vector2(0, 0),
     uLayerAbsorb: new THREE.Vector3(0, 0, 0),
+    uRingY: new THREE.Vector2(0, 0),
+    uRingAbsorb: new THREE.Vector3(0, 0, 0),
     uSurfaceView: 0,
     uRoom: new THREE.Color(0.96, 0.97, 1.0),
   },
@@ -200,6 +206,7 @@ extend({ LiquidMaterial });
  *   agitation n      schlieren n               sparkle n
  *   precip [r,g,b,a] bed [r,g,b,height]        time n
  *   layerY [lo,hi]   a band (object-space y) filled by a second, immiscible liquid with absorption layerAbsorb [r,g,b]; [0,0] = none
+ *   ringY [y,half]   a thin band centred at y, with absorption ringAbsorb [r,g,b] on top of the liquid it is in (the ring where two liquids meet); half 0 = none
  *   surfaceView 0|1  1 = colour the floor and the far wall by the liquid above them (shallow pools seen from above); 0 = the original look
  */
 export function setLiquid(mat, p) {
@@ -218,6 +225,8 @@ export function setLiquid(mat, p) {
   if (p.surfaceView !== undefined) u.uSurfaceView.value = p.surfaceView;
   if (p.layerY) u.uLayerY.value.set(p.layerY[0], p.layerY[1]);
   if (p.layerAbsorb) u.uLayerAbsorb.value.set(p.layerAbsorb[0], p.layerAbsorb[1], p.layerAbsorb[2]);
+  if (p.ringY) u.uRingY.value.set(p.ringY[0], p.ringY[1]);
+  if (p.ringAbsorb) u.uRingAbsorb.value.set(p.ringAbsorb[0], p.ringAbsorb[1], p.ringAbsorb[2]);
   if (p.precip) u.uPrecip.value.set(p.precip[0], p.precip[1], p.precip[2], p.precip[3]);
   if (p.bed) u.uBed.value.set(p.bed[0], p.bed[1], p.bed[2], p.bed[3]);
 }

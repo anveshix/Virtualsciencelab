@@ -9,6 +9,7 @@ import { useFrame } from '@react-three/fiber';
 import { TubeRack } from '../tubes/TubeRack.jsx';
 import { GlassMaterial } from '../three/Glass.jsx';
 import { testTubeProfile, heightAtVolume } from '../three/profiles.js';
+import { spotLooks } from './paper.js';
 
 const TUBE = testTubeProfile({ r: 0.085, h: 1.0 });
 const TUBE_Z = 0.16;
@@ -92,12 +93,76 @@ export function createOrganicScene({ useStore, engine }) {
     );
   }
 
+  /** A Bunsen burner to the right of the water bath; a tube held in its flame is lit from below, and the flame is low when nothing is in it. */
+  const BURNER = [1.62, -0.42];
+  function Burner() {
+    const flame = useRef(); const core = useRef();
+    useFrame((state) => {
+      const hot = useStore.getState().tubes.some((t) => t.bath === 'flame');
+      const t = state.clock.elapsedTime;
+      const want = hot ? 1 : 0.28;
+      if (flame.current) { const k = flame.current.scale.y; flame.current.scale.set(1, k + (want - k) * 0.12 + (hot ? Math.sin(t * 31) * 0.012 : 0), 1); }
+      if (core.current) core.current.scale.y = flame.current ? flame.current.scale.y : 1;
+    });
+    return (
+      <group position={[BURNER[0], 0, BURNER[1]]}>
+        <mesh position={[0, 0.02, 0]}><cylinderGeometry args={[0.13, 0.15, 0.04, 28]} /><meshStandardMaterial color="#3a3f4a" roughness={0.5} metalness={0.4} /></mesh>
+        <mesh position={[0, 0.16, 0]}><cylinderGeometry args={[0.028, 0.034, 0.24, 18]} /><meshStandardMaterial color="#8a94a6" roughness={0.35} metalness={0.7} /></mesh>
+        <mesh position={[0, 0.1, 0]}><cylinderGeometry args={[0.05, 0.05, 0.05, 18]} /><meshStandardMaterial color="#5b6577" roughness={0.4} metalness={0.6} /></mesh>
+        <group position={[0, 0.28, 0]} ref={flame}>
+          <mesh position={[0, 0.2, 0]}><coneGeometry args={[0.1, 0.4, 20]} /><meshBasicMaterial color="#ff9a2e" transparent opacity={0.34} depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending} /></mesh>
+          <mesh position={[0, 0.14, 0]}><coneGeometry args={[0.062, 0.28, 18]} /><meshBasicMaterial color="#ffd36b" transparent opacity={0.45} depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending} /></mesh>
+          <mesh ref={core} position={[0, 0.07, 0]}><coneGeometry args={[0.032, 0.14, 16]} /><meshBasicMaterial color="#4aa3ff" transparent opacity={0.9} depthWrite={false} toneMapped={false} /></mesh>
+        </group>
+      </group>
+    );
+  }
+
+  /** A strip of filter paper on a small stand: it stands by the bench, or is held in the warm air over the water bath. Each drop of the unknown is a spot whose translucency is what the paper-and-fat state says. */
+  const PAPER_HOME = [-1.55, 0.36, 0.5]; const PAPER_HOT = [1.12, 0.98, -0.28];
+  const SPOT_AT = [[-0.1, 0.06], [0.04, -0.03], [0.12, 0.07]];
+  function FilterPaper() {
+    const group = useRef(); const spots = useRef([]);
+    const col = useMemo(() => new THREE.Color(), []);
+    useFrame(() => {
+      const s = useStore.getState();
+      const to = s.paperAt === 'hot' ? PAPER_HOT : PAPER_HOME; const g = group.current;
+      if (g) { g.position.x += (to[0] - g.position.x) * 0.12; g.position.y += (to[1] - g.position.y) * 0.12; g.position.z += (to[2] - g.position.z) * 0.12; }
+      SPOT_AT.forEach((_, i) => {
+        const m = spots.current[i]; if (!m) return;
+        const sp = s.spots[i];
+        if (!sp) { m.visible = false; return; }
+        const look = spotLooks(sp);
+        m.visible = look.clear > 0.02;
+        col.set(look.wet && look.grease < 0.3 ? '#9fb3c8' : '#e8d27a');
+        m.material.color.lerp(col, 0.3); m.material.opacity = Math.min(0.92, look.clear);
+        m.scale.setScalar(look.wet ? 1 : 0.9);
+      });
+    });
+    return (
+      <group>
+        <group ref={group} position={PAPER_HOME}>
+          <mesh rotation-x={-0.12}><planeGeometry args={[0.42, 0.32]} /><meshStandardMaterial color="#f3efe6" roughness={0.95} side={THREE.DoubleSide} /></mesh>
+          {SPOT_AT.map(([x, y], i) => (
+            <mesh key={i} ref={(m) => { spots.current[i] = m; }} position={[x, y, 0.004]} rotation-x={-0.12} visible={false}>
+              <circleGeometry args={[0.045, 28]} /><meshBasicMaterial color="#e8d27a" transparent opacity={0} depthWrite={false} />
+            </mesh>
+          ))}
+        </group>
+        <mesh position={[PAPER_HOME[0], 0.02, PAPER_HOME[2] - 0.02]}><cylinderGeometry args={[0.1, 0.11, 0.03, 20]} /><meshStandardMaterial color="#5b6577" roughness={0.5} metalness={0.4} /></mesh>
+        <mesh position={[PAPER_HOME[0], 0.16, PAPER_HOME[2] - 0.02]}><cylinderGeometry args={[0.008, 0.008, 0.3, 10]} /><meshStandardMaterial color="#8a94a6" metalness={0.7} roughness={0.3} /></mesh>
+      </group>
+    );
+  }
+
   function OrganicBench() {
     return (
       <group>
         <TubeRack store={useStore} cfg={CFG} Extra={Mirror} />
         <Strips />
         <UnknownBottle />
+        {CFG.baths.flame ? <Burner /> : null}
+        {engine.hasPaper ? <FilterPaper /> : null}
       </group>
     );
   }

@@ -26,7 +26,8 @@ const BATH = cylinderProfile({ r: 0.26, h: 0.6 });
 const PITCH = 0.28;
 const TUBE_Z = 0.16;
 const REST_Y = 0.03;
-const BATH_AT = { ice: [-0.76, -0.5], hot: [0.76, -0.5] };
+const BATH_AT = { ice: [-0.76, -0.5], hot: [0.76, -0.5], flame: [1.62, -0.42] };
+const STAND_IN = { ice: { dx: 0.04, y: 0.2 }, hot: { dx: -0.04, y: 0.2 }, flame: { dx: 0, y: 0.34 } };      // where a tube stands in each: beside the thermometer, and held in the flame above the burner
 const BATH_TINT = { ice: [0.6, 0.83, 1], hot: [0.95, 0.86, 0.72] };
 const SHELF_Y = 1.18;
 const SHELF_Z = -0.82;
@@ -66,6 +67,7 @@ export function TubeRack({ store, cfg, Extra = null }) {
   const groups = useRef(cfg.tubes.map(() => ({ current: null })));
   const rings = useRef(cfg.tubes.map(() => ({ current: null })));
   const bubbles = useRef(cfg.tubes.map(() => ({ current: null })));
+  const fumes = useRef(cfg.tubes.map(() => ({ current: null })));
   const bottleRings = useRef(cfg.reagents.map(() => ({ current: null })));
   const bathRefs = { ice: useRef(), hot: useRef() };
   const plate = useRef(); const steam = useRef(); const dropper = useRef(); const dropperLiquid = useRef(); const drops = useRef();
@@ -76,6 +78,7 @@ export function TubeRack({ store, cfg, Extra = null }) {
   const seeds = useMemo(() => Array.from({ length: 10 }, (_, i) => ({ ph: i * 0.37 + 0.11, x: ((i * 7919) % 100) / 100 - 0.5 })), []);
   const bubbleGeo = useMemo(() => new THREE.SphereGeometry(0.012, 8, 6), []);
   const bubbleMat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75 }), []);
+  const fumeMat = useMemo(() => ({ white: new THREE.MeshBasicMaterial({ color: '#f4f6f8', transparent: true, opacity: 0.4, depthWrite: false }), brown: new THREE.MeshBasicMaterial({ color: '#8a4b1f', transparent: true, opacity: 0.5, depthWrite: false }) }), []);
   const steamMat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.18, depthWrite: false }), []);
   const dropMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#dbeafe', roughness: 0.1, transparent: true, opacity: 0.9 }), []);
 
@@ -88,21 +91,26 @@ export function TubeRack({ store, cfg, Extra = null }) {
       const o = tube.obs;
       const level = Math.min(heightAtVolume(TUBE, (cfg.volume ?? ((c) => c.volumeMl))(tube.content, o)), 0.96);
       /* A second liquid that does not mix: a band of the column (above the water, below it, or all of it) with its own colour. */
-      const lay = o.layer ?? null;
-      const band = !lay ? NO_BAND : lay.pos === 'all' ? [0, level] : lay.pos === 'bottom' ? [0, Math.min(level, heightAtVolume(TUBE, lay.mL))] : [Math.min(level, heightAtVolume(TUBE, tube.content.volumeMl)), level];
+      const lay = o.layer ?? null; const lay2 = o.layer2 ?? null;           // a heavy colourless liquid under the water as well (concentrated acid under an oil)
+      const floor = lay2 ? Math.min(level, heightAtVolume(TUBE, lay2.mL)) : 0;
+      const band = !lay ? NO_BAND : lay.pos === 'all' ? [0, level] : lay.pos === 'bottom' ? [0, Math.min(level, heightAtVolume(TUBE, lay.mL))] : [Math.min(level, heightAtVolume(TUBE, tube.content.volumeMl + (lay2 ? lay2.mL : 0))), level];
       /* A precipitate hangs in the liquid just after it forms, then settles into a bed. */
       const settled = 1 - Math.exp(-Math.max(0, s.elapsed - tube.doseAt) / Math.max(0.5, o.settleTau ?? 45));
       const pc = o.precip ?? [1, 1, 1, 0]; const bd = o.bed ?? [1, 1, 1, 0];
+      /* A ring where the water meets a layer under it: a thin band on the interface, as thick as the film of product says */
+      const jointAt = lay2 ? floor : lay && lay.pos === 'bottom' ? band[1] : null;
+      const joint = o.ring && jointAt !== null ? o.ring : null;
       setLiquid(tubeRefs.current[i].current, {
         time: t, topY: level, absorb: sceneAbsorption(o.colour.linear, cfg.pathCm ?? 1.4),
-        scatter: (o.scatter ?? 0) * (1 - settled), scatterColour: o.scatterColour, precip: [pc[0], pc[1], pc[2], pc[3] * (1 - settled)], bed: [bd[0], bd[1], bd[2], bd[3] * settled],
+        scatter: Math.max((o.scatter ?? 0) * (1 - settled), o.haze ?? 0), scatterColour: o.scatterColour, precip: [pc[0], pc[1], pc[2], pc[3] * (1 - settled)], bed: [bd[0], bd[1], bd[2], bd[3] * settled],
         agitation: o.agitation ?? 0,
         layerY: band, layerAbsorb: lay ? sceneAbsorption(lay.linear, cfg.pathCm ?? 1.4) : NO_ABSORB,
+        ringY: joint ? [jointAt, 0.012 + 0.03 * joint.size] : NO_BAND, ringAbsorb: joint ? sceneAbsorption(joint.linear, cfg.pathCm ?? 1.4) : NO_ABSORB,
       });
       /* A tube in a bath is lifted out of the rack and stood in it. */
-      const at = tube.bath !== 'air' ? BATH_AT[tube.bath] : null;
-      if (tube.bath === 'hot') hotUsed = true;
-      const want = at ? { x: at[0] + (tube.bath === 'hot' ? -0.04 : 0.04), y: 0.2, z: at[1] } : { x: (i - (n - 1) / 2) * PITCH, y: REST_Y, z: TUBE_Z };
+      const at = BATH_AT[tube.bath]; const stand = STAND_IN[tube.bath];                       // neither for 'air': the tube stays in the rack
+      if (at && tube.bath === 'hot') hotUsed = true;
+      const want = at ? { x: at[0] + stand.dx, y: stand.y, z: at[1] } : { x: (i - (n - 1) / 2) * PITCH, y: REST_Y, z: TUBE_Z };
       const p = anim.pos[i]; const k = 1 - Math.exp(-dt * 4.5);
       p.x += (want.x - p.x) * k; p.y += (want.y - p.y) * k; p.z += (want.z - p.z) * k;
       const g = groups.current[i].current;
@@ -112,8 +120,20 @@ export function TubeRack({ store, cfg, Extra = null }) {
       /* Gas: a few bubbles rising through the liquid, quicker with the rate, dying away as the gas that came out does. */
       const bg = bubbles.current[i].current;
       const gas = (o.gas ?? 0) * Math.exp(-Math.max(0, s.elapsed - (tube.gasAt ?? tube.doseAt)) / (o.gasTau ?? 1e9));
+      /* A gas that is a fume (acrolein, nitrogen dioxide) rises from the mouth of the tube as wisps, not as bubbles through the liquid. */
+      const fume = o.gasKind === 'acrolein' || o.gasKind === 'NOx';
+      const fg = fumes.current[i].current;
+      if (fg) {
+        fg.visible = fume && gas > 0.02;
+        if (fg.visible) fg.children.forEach((b, j) => {
+          const ph = (t * (0.25 + 0.5 * gas) + seeds[j].ph) % 1;
+          b.material = o.gasKind === 'NOx' ? fumeMat.brown : fumeMat.white;
+          b.position.set(seeds[j].x * 0.12 + Math.sin(t * 1.3 + j) * 0.04 * ph, 0.98 + ph * 0.5, 0);
+          b.scale.setScalar((1.1 + ph * 3.2) * Math.min(1, 0.4 + gas));
+        });
+      }
       if (bg) {
-        bg.visible = gas > 0.02;
+        bg.visible = gas > 0.02 && !fume;
         if (bg.visible) bg.children.forEach((b, j) => {
           const sd = seeds[j]; const ph = (t * (0.4 + 1.6 * gas) + sd.ph) % 1;
           b.position.set(sd.x * 0.1, 0.06 + ph * Math.max(0.05, level - 0.08), 0);
@@ -162,8 +182,8 @@ export function TubeRack({ store, cfg, Extra = null }) {
   return (
     <group>
       <Studio benchRadius={5} shadowScale={8} />
-      {/* A white card on the bench under the rack, and a white screen behind everything: a colour is judged against white. */}
-      <mesh position={[0, 0.004, TUBE_Z]} rotation-x={-Math.PI / 2}><planeGeometry args={[rackW + 0.2, 0.55]} /><meshStandardMaterial color="#f1f4f8" roughness={0.95} /></mesh>
+      {/* A white card on the bench under the rack that runs back to the white screen behind everything, so that the liquid in the bottom of a tube is seen against white and not against the bench: a colour is judged against white. */}
+      <mesh position={[0, 0.004, (TUBE_Z + 0.45 - 1.05) / 2]} rotation-x={-Math.PI / 2}><planeGeometry args={[rackW + 0.2, 0.45 + 1.05 - TUBE_Z]} /><meshStandardMaterial color="#f1f4f8" roughness={0.95} /></mesh>
       <mesh position={[0, 0.8, -1.05]}><planeGeometry args={[2.4, 1.7]} /><meshStandardMaterial color="#dfe4ec" roughness={0.97} /></mesh>
       {/* The rack. */}
       <mesh position={[0, 0.018, TUBE_Z]}><boxGeometry args={[rackW, 0.03, 0.3]} /><meshStandardMaterial color="#b98e55" roughness={0.6} /></mesh>
@@ -177,6 +197,7 @@ export function TubeRack({ store, cfg, Extra = null }) {
           </mesh>
           <TubeLabel text={def.label} colour={def.tag ?? '#38bdf8'} />
           <group ref={bubbles.current[i]} visible={false}>{seeds.map((sd, j) => <mesh key={j} geometry={bubbleGeo} material={bubbleMat} />)}</group>
+          <group ref={fumes.current[i]} visible={false}>{seeds.slice(0, 9).map((sd, j) => <mesh key={j} geometry={bubbleGeo} material={fumeMat.white} />)}</group>
           {Extra ? <Extra index={i} def={def} /> : null}
         </group>
       ))}

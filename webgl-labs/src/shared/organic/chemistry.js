@@ -14,13 +14,13 @@
 import { solvePH, fractions } from './ph.js';
 import { absorbancePerCm, colourThrough } from '../chem/spectra.js';
 import { colourWord, PATH_CM, TUBE_MAX_ML } from '../qualitative/chemistry.js';
-import { LIQUIDS, COMPOUNDS, REACTIONS, BAND, SOLID_INFO, PARTITION_BR2, arr, R_GAS } from './library.js';
+import { LIQUIDS, COMPOUNDS, REACTIONS, BAND, SOLID_INFO, PARTITION_BR2, arr, R_GAS, epsAt } from './library.js';
 
 export { PATH_CM, TUBE_MAX_ML };
 export const CO2_SAT = 10 ** (16.681 - 18.151);            // mol/L of CO₂ in water at 1 atm
 const CO2_BUBBLES_AT = 0.25;
 
-export const emptyContent = () => ({ volumeMl: 0, n: {}, solids: {}, mix: 0, fine: 0, event: null, gasTotal: {}, spilledMl: 0, maxT: 20, heatS: 0, agT: 0, shaken: 0 });
+export const emptyContent = () => ({ volumeMl: 0, n: {}, solids: {}, mix: 0, fine: 0, event: null, gasTotal: {}, spilledMl: 0, maxT: 20, heatS: 0, acidS: 0, agT: 0, shaken: 0, dT: 0 });
 
 const SMALL = 1e-9;
 const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
@@ -29,14 +29,14 @@ const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
 
 /** The organic liquids that have come out of solution, and the volume they take: { oil: {id: mmol}, Vorg }. */
 export function layersOf(n, V, pH) {
-  const oil = {}; let Vorg = 0;
+  const oil = {}; let Vorg = 0; let Vfree = 0;
   for (const [id, o] of Object.entries(LIQUIDS)) {
     const have = n[id] ?? 0; if (have <= SMALL) continue;
     const hold = o.sol * V * (o.base ? 1 + 10 ** (4.6 - pH) : 1);
     const out = Math.max(0, have - hold);
-    if (out > 1e-7) { oil[id] = out; Vorg += (out * o.M) / (o.rho * 1000); }
+    if (out > 1e-7) { const v = (out * o.M) / (o.rho * 1000); oil[id] = out; Vorg += v; if (!o.strat) Vfree += v; }
   }
-  return { oil, Vorg };
+  return { oil, Vorg, Vfree };
 }
 
 /* ── Speciation ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -54,9 +54,10 @@ export function speciate(content, T = 25) {
   const V = content.volumeMl; const n = content.n;
   const sp = { V, h: 1e-7, pH: 7, oh: 1e-7, Vorg: 0, oil: {}, Vt: Math.max(V, 1e-3) };
   if (V <= 0.01) {
-    const l = layersOf(n, 0, 7); sp.oil = l.oil; sp.Vorg = l.Vorg; sp.Vt = Math.max(l.Vorg, 1e-3);
+    const l = layersOf(n, 0, 7); sp.oil = l.oil; sp.Vorg = l.Vorg; sp.Vfree = l.Vfree; sp.Vt = Math.max(l.Vorg, 1e-3);
     sp.anFree = 0; sp.hno2 = 0; sp.naphtholate = 0; sp.diazoniumFrac = 1; sp.AgC = 0; sp.Ag2Os = 0; sp.CuT = 0; sp.CuNH3 = 0; sp.CuOH2s = 0; sp.Cu2free = 0; sp.CeOR = 0; sp.Ce4free = 0;
     sp.FePh = 0; sp.FeAc = 0; sp.Fe3free = 0; sp.Br2aq = 0; sp.Br2org = (n.Br2 ?? 0) / Math.max(l.Vorg, 1e-3); sp.fIO = 0; sp.baseMmol = 0;
+    sp.IS = 0; sp.CuBi = 0; sp.nitroH = 0; sp.nitroA = 0; sp.aH = 0; sp.ringOn = 0; sp.khso4Dry = Math.min(1, (n.khso4 ?? 0) / 0.3); sp.dry = true; sp.h = 1e-7;
     return sp;
   }
   /* pH, with the part of the aniline that has come out as oil left out of the proton balance (two passes settle it) */
@@ -66,7 +67,7 @@ export function speciate(content, T = 25) {
     pH = solvePH(nn, V); lay = layersOf(n, V, pH);
   }
   const h = 10 ** -pH;
-  sp.pH = pH; sp.h = h; sp.oh = 1e-14 / h; sp.oil = lay.oil; sp.Vorg = lay.Vorg; sp.Vt = V + lay.Vorg;
+  sp.pH = pH; sp.h = h; sp.oh = 1e-14 / h; sp.oil = lay.oil; sp.Vorg = lay.Vorg; sp.Vfree = lay.Vfree; sp.Vt = V + lay.Vorg;
   const aq = (id) => nn[id] ?? 0;
 
   /* The acids and bases that matter to a rate law */
@@ -76,6 +77,20 @@ export function speciate(content, T = 25) {
   sp.diazoniumFrac = 1 / (1 + 10 ** (pH - 12.5));
   sp.baseMmol = Math.max(0, (n.Na ?? 0) - (n.Xs ?? 0));
   sp.fIO = 1 / (1 + 10 ** (9.6 - pH));
+  sp.dry = false; sp.khso4Dry = 0;
+
+  /* Concentrated sulfuric acid: a layer under the water (the Molisch interface), or, once it has been mixed in, a strong dehydrating acid in the water itself */
+  const acidLayer = (lay.oil.h2so4c ?? 0) > 1e-6;
+  sp.aH = acidLayer ? 0 : Math.min(1, ((n.H2SO4m ?? 0) / V) / 8);
+  sp.ringOn = acidLayer ? 1 : sp.aH;
+
+  /* Starch holds iodine in its helix (about one I₂ to eight glucose units) and lets it go as the solution warms: the blue is there cold and gone at 60 °C, back when it cools */
+  const St = n.starch ?? 0; const I2 = n.I2 ?? 0;
+  sp.IS = St > SMALL && I2 > SMALL ? Math.min(I2, St / 8) / (1 + Math.exp((T - 60) / 6)) : 0;
+
+  /* The yellow nitro compound is a weak acid (pKa about 7.2): yellow in acid, orange as the phenolate */
+  const fNO = 1 / (1 + 10 ** (7.2 - pH));
+  sp.nitroH = (n.nitro ?? 0) * (1 - fNO); sp.nitroA = (n.nitro ?? 0) * fNO;
 
   /* Bromine shared between the water and the hydrocarbon layer: c_org = D c_aq */
   const Br = n.Br2 ?? 0;
@@ -107,12 +122,13 @@ export function speciate(content, T = 25) {
 
   /* Copper: tartrate complex (in alkali), ammine, hydroxide */
   const Cu = n.Cu2 ?? 0;
-  sp.CuT = 0; sp.CuNH3 = 0; sp.CuOH2s = 0; sp.Cu2free = 0;
+  sp.CuT = 0; sp.CuNH3 = 0; sp.CuBi = 0; sp.CuOH2s = 0; sp.Cu2free = 0;
   if (Cu > SMALL) {
     sp.CuT = Math.min(Cu, (n.Tart ?? 0) / 2) / (1 + 10 ** (9.5 - pH));
     let rest = Cu - sp.CuT;
     const nh3 = (n.ammonia ?? 0) * fractions([9.25], h)[1];
     sp.CuNH3 = Math.min(rest, nh3 / 4); rest -= sp.CuNH3;
+    sp.CuBi = Math.min(rest, (n.peptide ?? 0) / 4) / (1 + 10 ** (11.8 - pH)); rest -= sp.CuBi;       // four peptide nitrogens to a copper, and only in strong alkali
     sp.CuOH2s = Math.min(rest, Math.max(0, (n.Na ?? 0) - (n.Xs ?? 0)) / 2);       // Cu²⁺ + 2 OH⁻: only as much as the strong base there is to make it
     sp.Cu2free = rest - sp.CuOH2s;
   }
@@ -159,11 +175,13 @@ export function degas(content, T = 25) {
 }
 
 /** `mL` of a reagent poured in. */
-export function pour(content, reagent, mL, T = 25) {
-  const n = { ...content.n };
-  for (const [k, v] of Object.entries(reagent.conc)) n[k] = (n[k] ?? 0) + v * mL;
-  let c = { ...content, n, volumeMl: content.volumeMl + mL, event: null };
-  if (layersOf(c.n, c.volumeMl, 7).Vorg > 0.01) c.mix = Math.max(c.mix, 0.15);
+export function pour(content, reagent, mL, T = 25, units = 0) {
+  const n = { ...content.n }; const solids = { ...content.solids };
+  const amount = reagent.unit === 'pinch' ? units : mL;                               // a crystal reagent is taken by the pinch, a liquid by the drop
+  for (const [k, v] of Object.entries(reagent.conc)) n[k] = (n[k] ?? 0) + v * amount;
+  for (const [k, v] of Object.entries(reagent.solids ?? {})) solids[k] = (solids[k] ?? 0) + v * mL;
+  let c = { ...content, n, solids, volumeMl: content.volumeMl + (reagent.layer || reagent.unit === 'pinch' ? 0 : mL), event: null };
+  if (layersOf(c.n, c.volumeMl, 7).Vfree > 0.01) c.mix = Math.max(c.mix, 0.15);
   c = withOverflow(c);
   c = degas(c, T);
   return react(c, T, 0.05);
@@ -172,17 +190,38 @@ export function pour(content, reagent, mL, T = 25) {
 /** `drops` drops of the unknown compound. */
 export function pourSample(content, compound, drops, T = 25) {
   const mL = drops * 0.05;
-  const mmol = compound.kind === 'solution' ? compound.mmolPerMl * mL : (compound.rho * 1000 * mL) / compound.M;
-  const n = { ...content.n, [compound.id]: (content.n[compound.id] ?? 0) + mmol };
+  const n = { ...content.n };
+  if (compound.contents) for (const [k, v] of Object.entries(compound.contents)) n[k] = (n[k] ?? 0) + v * mL;      // a food: several components at once
+  else n[compound.id] = (n[compound.id] ?? 0) + (compound.kind === 'solution' ? compound.mmolPerMl * mL : (compound.rho * 1000 * mL) / compound.M);
   const addsWater = compound.kind !== 'immiscible';
   let c = { ...content, n, volumeMl: content.volumeMl + (addsWater ? mL : 0), event: null };
-  if (layersOf(c.n, c.volumeMl, 7).Vorg > 0.01) c.mix = Math.max(c.mix, 0.15);
+  if (layersOf(c.n, c.volumeMl, 7).Vfree > 0.01) c.mix = Math.max(c.mix, 0.15);
   c = withOverflow(c);
   return react(degas(c, T), T, 0.05);
 }
 
 /** Shake the tube: layers mix in, and mix again for a while. */
-export const shake = (content) => (layersOf(content.n, content.volumeMl, 7).Vorg > 0.01 ? { ...content, mix: 1, shaken: content.shaken + 1 } : content);
+export function shake(content) {
+  let c = content;
+  const acid = c.n.h2so4c ?? 0;
+  if (acid > SMALL && c.volumeMl > 0.01) c = mixAcid(c);
+  const free = layersOf(c.n, c.volumeMl, 7).Vfree > 0.01;
+  if (free || c !== content) return { ...c, mix: free ? 1 : c.mix, shaken: c.shaken + 1 };
+  return content;
+}
+
+/**
+ * Concentrated sulfuric acid shaken into water: it dissolves, and the heat of dilution (the integral enthalpy of solution, −74.6 n/(n + 1.5) kJ/mol for n waters to the acid) has
+ * only the water, the acid and the glass to go into, so the tube leaps tens of degrees: `dT`, which decays as the tube loses it to the room.
+ */
+function mixAcid(c) {
+  const acid = c.n.h2so4c; const Vacid = (acid * LIQUIDS.h2so4c.M) / (LIQUIDS.h2so4c.rho * 1000);
+  const water = c.volumeMl * 55.5; const nr = water / acid;
+  const heatJ = ((74.6 * nr) / (nr + 1.5)) * acid;
+  const cp = c.volumeMl * 4.18 + Vacid * 1.84 * 1.4 + 5;
+  const n = { ...c.n, h2so4c: 0, H2SO4m: (c.n.H2SO4m ?? 0) + acid, Xs: (c.n.Xs ?? 0) + 2 * acid };
+  return { ...c, n, volumeMl: c.volumeMl + Vacid, dT: Math.min(100, (c.dT ?? 0) + heatJ / cp) };
+}
 
 /* ── What time does ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -196,15 +235,22 @@ export function react(content, T, dt) {
   let moved = false;
   const n = { ...content.n }; const solids = { ...content.solids };
   let mix = content.mix; let agT = content.agT; let nAg = solids.Ag ?? 0; let fine = content.fine;
+  let acidSec = content.acidS ?? 0;                                                          // seconds spent hot in strong acid: what boiling a sugar with acid is
+  let dT = content.dT ?? 0; const dT0 = dT; let vol = content.volumeMl;                       // dT: how far the tube is above where its bath would hold it (the heat of mixing an acid)
   const gasNow = {}; const V = content.volumeMl;               // mmol of each gas made in this call: several reactions can give off different gases at once
   const steps = Math.max(1, Math.min(80, Math.ceil(dt / 1)));
   const h = dt / steps;
   const live = REACTIONS.filter((r) => Object.keys(r.eat).every((k) => k === 'Xs' || (n[k] ?? 0) > SMALL));
   const tmp = { ...content, n, solids };
-  for (let s = 0; s < steps && live.length; s += 1) {
-    const sp = speciate({ ...tmp, n, solids }, T);
-    const hetero = sp.Vorg > 0.01;
-    const x = { T, pH: sp.pH, Vt: sp.Vt, sp, c: (id) => (n[id] ?? 0) / sp.Vt, mixf: hetero ? 0.04 + 0.96 * mix : 1 };
+  let looped = 0;
+  for (let s = 0; s < steps && (live.length || dT > 0.05 || (T >= 99.5 && vol > 0.005)); s += 1) {
+    looped += 1;
+    if (T >= 99.5 && vol > 0.005) { vol = Math.max(0, vol - 0.03 * h); moved = true; }           // a tube at the boil loses its water as steam
+    const Te = T + dT;
+    const sp = speciate({ ...tmp, n, solids, volumeMl: vol }, Te);
+    const hetero = sp.Vfree > 0.01;
+    if (Te > 80 && sp.pH < 2 && vol > 0.01) acidSec += h;
+    const x = { T: Te, pH: sp.pH, Vt: sp.Vt, sp, c: (id) => (n[id] ?? 0) / sp.Vt, n: (id) => n[id] ?? 0, ca: (id) => (n[id] ?? 0) / Math.max(sp.V, 1e-3), mixf: hetero ? 0.04 + 0.96 * mix : 1 };
     for (const r of live) {
       if (Object.keys(r.eat).some((k) => k !== 'Xs' && (n[k] ?? 0) <= SMALL)) continue;
       let rate = r.rate(x);
@@ -225,9 +271,10 @@ export function react(content, T, dt) {
       }
       if (r.make['s:Ag']) { const dAg = r.make['s:Ag'] * ext; agT = (agT * nAg + T * dAg) / (nAg + dAg); nAg += dAg; }
     }
-    mix *= Math.exp(-h / 14); fine *= Math.exp(-h / 60);
+    mix *= Math.exp(-h / 14); fine *= Math.exp(-h / 60); dT *= Math.exp(-h / 20);
   }
   if (!live.length) { mix = content.mix * Math.exp(-dt / 14); fine = content.fine * Math.exp(-dt / 60); }
+  if (!looped && T + dT0 > 80 && vol > 0.01 && speciate({ ...tmp, n, solids, volumeMl: vol }, T + dT0).pH < 2) acidSec += dt;     // hot in strong acid with nothing to react, still counts
   /* A dissolved gas that has nowhere to go leaves the open tube. */
   const sp0 = V > 0.01 && (n.carbonate ?? 0) > SMALL ? speciate({ ...content, n }, T) : null;
   if (sp0) {
@@ -238,23 +285,31 @@ export function react(content, T, dt) {
       if (lost / dt > 2e-4) gasNow.CO2 = (gasNow.CO2 ?? 0) + lost;                                  // slower than this there is nothing to see
     }
   }
-  const heated = T > 50 ? content.heatS + dt : content.heatS;
-  const maxT = Math.max(content.maxT, T);
+  if (dT < 0.05) dT = 0;
+  const heated = T + dT0 > 50 ? content.heatS + dt : content.heatS;
+  const maxT = Math.max(content.maxT, T + dT0);
   if (mix < 0.02) mix = 0;
   if (fine < 1e-5) fine = 0;
   const mixLive = content.mix > 0 || content.fine > 0;                              // a layer that is still settling is a tube that is still changing
-  if (!moved && heated === content.heatS && Math.abs(maxT - content.maxT) < 0.5 && !mixLive) return content;
+  if (!moved && heated === content.heatS && acidSec === (content.acidS ?? 0) && Math.abs(maxT - content.maxT) < 0.5 && !mixLive && dT === dT0) return content;
   const kinds = Object.keys(gasNow).sort((a, b) => gasNow[b] - gasNow[a]);
   const main = kinds[0];                                                                          // the gas that is seen is the one that is coming off fastest
   const event = main ? { kind: main, mmol: gasNow[main], rate: gasNow[main] / dt, total: (content.event?.kind === main ? content.event.total ?? 0 : 0) + gasNow[main] } : (moved ? null : content.event);
   const gasTotal = kinds.length ? { ...content.gasTotal, ...Object.fromEntries(kinds.map((k) => [k, (content.gasTotal?.[k] ?? 0) + gasNow[k]])) } : content.gasTotal;
-  return { ...content, n, solids, mix, fine, agT, heatS: heated, maxT, event, gasTotal };
+  return { ...content, n, solids, mix, fine, agT, heatS: heated, acidS: acidSec, maxT, event, gasTotal, dT, volumeMl: vol };
 }
 
 /* ── What is seen ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 const toRgb = (hex) => { const v = parseInt(hex.slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
 const WHITE = { linear: [1, 1, 1], srgb: [1, 1, 1], hex: '#ffffff' };
+/** colourWord, with a very dark colour called what it is: a blue that lets almost nothing through is blue-black, a grey that lets none through is black. */
+export const colourName = (srgb) => {
+  const w = colourWord(srgb); const mx = Math.max(...srgb);
+  if (mx >= 0.16) return w;
+  if (w === 'grey' || w === 'pale grey') return mx < 0.05 ? 'black' : 'dark grey';
+  return `${w.replace(/^(deep|pale|dark) /, '')}-black`;
+};
 const mgWord = (mgPerMl) => (mgPerMl < 0.3 ? 'a faint turbidity' : mgPerMl < 2.5 ? 'a little' : mgPerMl < 9 ? 'a' : 'a copious');
 
 function colourOf(parts) {
@@ -267,14 +322,18 @@ export function observe(content, T = 25, prev = null) {
   const V = content.volumeMl; const n = content.n;
   const sp = speciate(content, T);
   const dry = V <= 0.01 && sp.Vorg <= 0.01;
+  const acidLayer = (sp.oil.h2so4c ?? 0) > 1e-6 && V > 0.01;
   const aqParts = V > 0.01 ? [
     { bands: BAND.Br2, conc: sp.Br2aq }, { bands: BAND.MnO4, conc: (n.MnO4 ?? 0) / V }, { bands: BAND.Ce4, conc: sp.Ce4free / V }, { bands: BAND.CeOR, conc: sp.CeOR / V },
     { bands: BAND.Fe3, conc: sp.Fe3free / V }, { bands: BAND.FePh, conc: sp.FePh / V }, { bands: BAND.FeAc, conc: sp.FeAc / V },
     { bands: BAND.CuT, conc: sp.CuT / V }, { bands: BAND.CuNH3, conc: sp.CuNH3 / V }, { bands: BAND.Cu2, conc: sp.Cu2free / V },
-    { bands: BAND.DNPH, conc: (n.DNPH ?? 0) / V }, { bands: BAND.I2, conc: (n.I2 ?? 0) / V },
+    { bands: BAND.DNPH, conc: (n.DNPH ?? 0) / V }, { bands: BAND.I2, conc: Math.max(0, (n.I2 ?? 0) - sp.IS) / V }, { bands: BAND.IS, conc: sp.IS / V },
+    { bands: BAND.CuBi, conc: sp.CuBi / V }, { bands: BAND.NitroH, conc: sp.nitroH / V }, { bands: BAND.NitroA, conc: sp.nitroA / V },
+    { bands: BAND.Furf, conc: acidLayer ? 0 : (n.ringV ?? 0) / V }, { bands: BAND.NaphBr, conc: acidLayer ? 0 : (n.nbr ?? 0) / V },
   ] : [];
   const colour = V > 0.01 ? colourOf(aqParts) : WHITE;
-  const orgColour = sp.Vorg > 0.005 ? colourOf([{ bands: BAND.Br2, conc: sp.Br2org }, { bands: BAND.I2, conc: 0 }]) : WHITE;
+  const tints = Object.keys(sp.oil).filter((id) => LIQUIDS[id].tint).map((id) => ({ bands: LIQUIDS[id].tint.bands, conc: LIQUIDS[id].tint.conc }));
+  const orgColour = sp.Vorg > 0.005 ? colourOf([{ bands: BAND.Br2, conc: sp.Br2org }, ...tints]) : WHITE;
 
   /* Solids: what the rate laws made, and what the equilibria hold out of solution */
   const all = { ...content.solids };
@@ -301,25 +360,43 @@ export function observe(content, T = 25, prev = null) {
   const pc = rgb.map((v) => v / 255);
 
   /* Droplets of a separate liquid: a cloudy emulsion while it is mixed, a layer once it has settled */
-  const emulsion = sp.Vorg > 0.005 && V > 0.01 ? Math.min(1, ((sp.Vorg / (V + sp.Vorg)) * 14) * content.mix + (content.fine / (V + sp.Vorg)) * 60) : 0;
+  const emulsion = sp.Vfree > 0.005 && V > 0.01 ? Math.min(1, ((sp.Vfree / (V + sp.Vorg)) * 14) * content.mix + (content.fine / (V + sp.Vorg)) * 60) : 0;
   const scatter = Math.max(Math.min(1, mgPerMl / 6), emulsion * 0.85);
+
+  /* The ring at the junction of the water and the acid under it: what the interface has made, spread through a film whose thickness grows with the amount; shown no darker than a dense dye */
+  let ring = null;
+  const nV = n.ringV ?? 0; const nB = n.nbr ?? 0;
+  if (acidLayer && nV + nB > 2e-5) {
+    const film = 0.03 + 0.2 * (1 - Math.exp(-(nV + nB) / 0.003));
+    const cV = nV / film; const cB = nB / film;
+    const k = Math.min(1, 2.5 / Math.max(1e-9, (epsAt(BAND.Furf, 565) * cV + epsAt(BAND.NaphBr, 470) * cB) * PATH_CM));
+    const col = colourOf([{ bands: BAND.Furf, conc: cV * k }, { bands: BAND.NaphBr, conc: cB * k }]);
+    ring = { mmolViolet: nV, mmolBrown: nB, hex: col.hex, linear: col.linear, srgb: col.srgb, name: colourName(col.srgb), size: Math.min(1, film / 0.2) };
+  }
+  /* Haze that does not settle: the fat globules of milk, the opalescence of starch */
+  const haze = V > 0.01 ? Math.min(0.85, 0.25 * (((n.milkfat ?? 0) * 885.4) / Math.max(V, 0.2)) / 3 + 0.05 * Math.min(1, (n.starch ?? 0) / Math.max(V, 0.2) / 0.03)) : 0;
 
   const ev = content.event;
   const gasRate = ev ? (ev.rate !== undefined ? (ev.rate < 3e-5 ? 0 : Math.min(1, 0.1 + 0.9 * Math.min(1, ev.rate / 0.02))) : Math.min(1, 0.15 + 0.85 * Math.min(1, ev.mmol / 0.6))) : 0;
-  let oilMass = 0; for (const [id, mm] of Object.entries(sp.oil)) oilMass += mm * LIQUIDS[id].M;
-  const top = sp.Vorg > 0 ? (oilMass / sp.Vorg < 1000 ? 'top' : 'bottom') : null;               // by the density of the whole layer (mg/mL → g/L)
+  /* Layers: the immiscible liquids that are really there as a layer (hexane, an oil) float or sink by the density of the whole of them; concentrated acid is always the bottom one, and when both are there it is a second layer */
+  const ids = Object.keys(sp.oil); const stratIds = ids.filter((id) => LIQUIDS[id].strat); const freeIds = ids.filter((id) => !LIQUIDS[id].strat);
+  const volOf = (list) => list.reduce((a, id) => a + (sp.oil[id] * LIQUIDS[id].M) / (LIQUIDS[id].rho * 1000), 0);
+  const both = stratIds.length > 0 && freeIds.length > 0;
+  const mainIds = both ? freeIds : ids; const Vmain = both ? volOf(freeIds) : sp.Vorg;
+  const top = Vmain > 0 ? (mainIds.reduce((a, id) => a + sp.oil[id] * LIQUIDS[id].M, 0) / Vmain < 1000 ? 'top' : 'bottom') : null;               // by the density of the whole layer (mg/mL → g/L)
 
   return {
-    colour, name: colourWord(colour.srgb), colourless: Math.min(...colour.linear) > 0.975,
+    colour, name: colourName(colour.srgb), colourless: Math.min(...colour.linear) > 0.975,
     pH: sp.pH, sp, solids: free, allSolids: solids, mg, mgPerMl, mirror: mirror ? { mg: mirror.mg } : null,
     precip: [pc[0], pc[1], pc[2], alpha], bed: [pc[0], pc[1], pc[2], Math.min(1, alpha * 1.15)], scatter, scatterColour: sp.Vorg > 0.01 && mgPerMl < 0.3 ? [1, 1, 1] : pc,
     settleTau: tau || 30,
     gas: gasRate, gasKind: ev?.kind ?? null, gasTau: ev ? (ev.rate ? 1.5 : 3 + 6 * Math.min(1, ev.mmol / 0.6)) : 1,
-    volumeMl: V, orgMl: sp.Vorg, totalMl: V + sp.Vorg, tempC: T, dry,
+    volumeMl: V, orgMl: sp.Vorg, totalMl: V + sp.Vorg, tempC: T + (content.dT ?? 0), dry, ring, haze,
     layer: sp.Vorg > 0.005 ? {
-      mL: sp.Vorg, pos: V > 0.01 ? top : 'all', hex: orgColour.hex, srgb: orgColour.srgb, linear: orgColour.linear, colourless: Math.min(...orgColour.linear) > 0.975, name: colourWord(orgColour.srgb),
-      liquids: Object.keys(sp.oil), mix: content.mix,
+      mL: Vmain, pos: V > 0.01 ? top : 'all', hex: orgColour.hex, srgb: orgColour.srgb, linear: orgColour.linear, colourless: Math.min(...orgColour.linear) > 0.975, name: colourWord(orgColour.srgb),
+      liquids: mainIds, mix: content.mix,
     } : null,
+    layer2: both ? { mL: volOf(stratIds), hex: '#ffffff', srgb: [1, 1, 1], linear: [1, 1, 1], colourless: true, name: 'colourless', liquids: stratIds } : null,
     Br2: { aq: sp.Br2aq, org: sp.Br2org, total: n.Br2 ?? 0 },
   };
 }
@@ -330,21 +407,29 @@ export const article = (w) => `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w}`;
 
 /** The tube as a whole, in a student's words. */
 export function describeTube(obs) {
-  if (obs.dry) return 'an empty, dry tube';
+  if (obs.dry) {
+    if (!obs.solids.length) return 'an empty, dry tube';
+    const mg = obs.mg; const looks = [...new Set(obs.solids.slice(0, 2).map((s) => s.info.look))].join(' and ');
+    return `a dry tube with ${mg < 0.3 ? 'a faint film of' : mg < 2.5 ? 'a little' : 'a'} ${looks} residue at the bottom`;
+  }
   const l = obs.layer;
   if (l && l.pos === 'all') return `${obs.totalMl.toFixed(2)} mL of ${l.colourless ? 'a colourless' : article(l.name)} oily liquid, no water`;
   const parts = [];
   const word = obs.colourless ? 'colourless' : obs.name;
   const solid = obs.solids.length && obs.mgPerMl >= 0.05 ? ` with ${solidWords(obs)}` : '';
-  parts.push(`${article(word)} ${l ? 'water layer' : 'solution'}${solid}`);
+  const body = obs.haze > 0.3 ? 'a milky-white liquid' : `${article(word)} ${l ? 'water layer' : 'solution'}`;
+  parts.push(`${body}${solid}`);
   if (l) {
     const cloudy = obs.scatter > 0.2;
-    const lay = `${l.pos === 'bottom' ? 'a heavy' : 'a light'} ${l.colourless ? 'colourless' : l.name} oily layer ${l.pos === 'bottom' ? 'below' : 'above'} it`;
+    const acid = l.liquids.length === 1 && l.liquids[0] === 'h2so4c';
+    const lay = `${l.pos === 'bottom' ? 'a heavy' : 'a light'} ${l.colourless ? 'colourless' : l.name} ${acid ? 'layer of the acid' : 'oily layer'} ${l.pos === 'bottom' ? 'below' : 'above'} it`;
     if (cloudy && l.mL < 0.06) parts.push('cloudy: droplets of a second liquid');
     else if (cloudy) parts.push(`cloudy with droplets of a second liquid, and ${lay} collecting`);
     else parts.push(lay);
   }
+  if (obs.layer2) parts.push('a heavy colourless layer of the acid below the water');
   if (obs.mirror) parts.push('a silver mirror on the wall of the tube');
+  if (obs.ring) parts.push(`${article(obs.ring.name)} ring at the junction of the two liquids`);
   return parts.join('; ');
 }
 
@@ -382,6 +467,8 @@ export function smellOf(content, T = 25) {
   for (const o of SPECIAL_ODOURS) { const ppm = o.ppm({ sp }) * frac; if (ppm > 1e-4) found.push({ text: o.text, thr: o.thr, irr: o.irr, ppm }); }
   if ((content.solids.chi3 ?? 0) > 1e-4) found.push({ text: 'the antiseptic, hospital smell of iodoform', thr: 0.01, irr: 5, ppm: 0.5 });
   if ((content.solids.tip ?? 0) > 1e-4) found.push({ text: 'an antiseptic, iodine-like smell', thr: 0.05, irr: 5, ppm: 0.5 });
+  if ((content.gasTotal?.acrolein ?? 0) > 1e-3) found.push({ text: 'the pungent, acrid, eye-watering smell of acrolein (burning fat)', thr: 0.2, irr: 1, ppm: 60 });
+  if ((content.solids.char ?? 0) > 1e-3 && content.maxT > 120) found.push({ text: 'the sweet smell of burnt sugar', thr: 0.1, irr: 20, ppm: 2 });
   if (content.event?.kind === 'NOx' && (content.event.total ?? 0) > 1e-3) found.push({ text: 'the choking, brown fumes of nitrogen dioxide', thr: 0.1, irr: 1, ppm: 2 });
   const loud = found.map((f) => ({ ...f, r: f.ppm / f.thr })).filter((f) => f.r >= 1).sort((a, b) => b.r - a.r)[0];
   if (!loud) return { text: 'no smell', hazard: false, ppm: 0 };

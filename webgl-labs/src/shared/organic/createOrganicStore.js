@@ -8,12 +8,12 @@ import { observe, emptyContent, shake as shakeContent, smellOf, describeTube } f
 import { litmusColour } from '../qualitative/devices.js';
 import { activeOf } from './createOrganicEngine.js';
 
-const extra = () => ({ acts: 0, message: null, answers: {}, verdicts: {}, tries: 0, revealed: false, paper: null, nose: null });
+const extra = () => ({ acts: 0, message: null, answers: {}, verdicts: {}, tries: 0, revealed: false, paper: null, nose: null, spots: [], paperAt: 'air' });
 
 const litmusWord = (frac, kind) => (frac < 0.3 ? `${kind} litmus turns red` : frac > 0.7 ? `${kind} litmus stays blue` : `${kind} litmus turns purple`);
 
 export function createOrganicStore(engine) {
-  const { CFG, BOTTLES, CLASSES, classOfBottle, compoundIdOfBottle, appearanceOf, doneTo, analyse, advice } = engine;
+  const { CFG, BOTTLES, CLASSES, compoundOfBottle, compoundIdOfBottle, appearanceOf, doneTo, analyse, advice, PARTS, check: gradeAnswer, answerText, rowOfSpot, makeSpot, dryStep, airOver, hasPaper } = engine;
   const S = createTubeStore(CFG);
   const get = () => S.getState();
   const set = (p) => S.setState(p);
@@ -27,6 +27,15 @@ export function createOrganicStore(engine) {
     const base = get();
     const wrap = (name) => { const orig = base[name]; set({ [name]: (...a) => { orig(...a); set((s) => ({ acts: s.acts + 1, message: null })); } }); };
     ['dose', 'select', 'setBath', 'fresh', 'setPlate'].forEach(wrap);
+    /* The strip of filter paper dries with the clock: the air over it is the room, or the warm air over the water bath */
+    const tick = base.tick;
+    if (hasPaper) set({ tick: (dtRaw) => {
+      tick(dtRaw);
+      const s = get();
+      if (!s.spots.some((x) => x.waterMg > 0)) return;
+      const dt = Math.min(dtRaw, 1 / 20) * s.timeScale; const air = airOver(s.paperAt, Number(s.opts.plate));
+      set({ spots: s.spots.map((x) => dryStep(x, dt, air)) });
+    } });
     const reset = base.reset; const setCtx = base.setCtx;
     set({
       reset: () => { reset(); set(extra()); },
@@ -79,23 +88,41 @@ export function createOrganicStore(engine) {
 
     setAnswer: (v) => set((s) => ({ answers: { ...s.answers, [s.ctx.bottle]: v }, acts: s.acts + 1, message: null })),
 
+    /** The grease-spot test: a drop of the unknown on the paper, and a look at the paper against the light. */
+    blot: () => set((s) => {
+      const spot = makeSpot(compoundOfBottle(s.ctx.bottle), s.ctx.bottle, s.elapsed);
+      return { spots: [...s.spots, spot].slice(-3), acts: s.acts + 1, message: { at: s.acts + 1, key: 'blotted', tone: 'info', title: 'A drop of the unknown on the filter paper', detail: 'Water makes paper translucent while it is there; it dries away. Warm the paper over the water bath to hurry it, and look when it is dry.' } };
+    }),
+    setPaperAt: (v) => set((s) => ({ paperAt: v === 'hot' ? 'hot' : 'air', acts: s.acts + 1, message: null })),
+    readSpot: () => set((s) => {
+      const spot = [...s.spots].reverse().find((x) => x.bottle === s.ctx.bottle);
+      if (!spot) return { acts: s.acts + 1, message: { at: s.acts + 1, key: 'no-spot', tone: 'warn', title: 'No drop on the paper', detail: 'Put a drop of the unknown on the filter paper first.' } };
+      const row = rowOfSpot(spot, s.elapsed);
+      return { ...note(s, row), acts: s.acts + 1, message: { at: s.acts + 1, key: 'spot-read', tone: row.faults.length ? 'warn' : 'info', title: 'The paper against the light', detail: row.note } };
+    }),
+
     /** The conclusion for this bottle. */
     check: () => set((s) => {
       const b = s.ctx.bottle; const answer = s.answers[b];
-      if (!answer) return { acts: s.acts + 1, message: { at: s.acts + 1, key: 'answer-incomplete', tone: 'warn', title: 'Choose a functional group', detail: 'Choose the group you think is in this bottle, then check.' } };
-      const right = classOfBottle(b); const ok = answer === right;
+      const g = gradeAnswer(b, answer);
+      if (!g.complete) return { acts: s.acts + 1, message: { at: s.acts + 1, key: 'answer-incomplete', tone: 'warn', title: PARTS ? 'Answer for every constituent' : 'Choose a functional group', detail: PARTS ? 'Say present or absent for each constituent, then check.' : 'Choose the group you think is in this bottle, then check.' } };
+      const ok = g.ok;
       const result = { ok, answer };
-      const row = note(s, { tube: '—', kind: 'conclusion', test: 'Conclusion', observation: `Bottle ${b}: ${CLASSES[answer]} — ${ok ? 'correct' : 'not correct'}` });
+      const row = note(s, { tube: '—', kind: 'conclusion', test: 'Conclusion', observation: `Bottle ${b}: ${g.text} — ${ok ? 'correct' : 'not correct'}` });
       const lines = advice({ log: s.log, bottle: b, answer, result });
       return {
         ...row, verdicts: { ...s.verdicts, [b]: result }, tries: s.tries + 1, acts: s.acts + 1,
-        message: { at: s.acts + 1, key: ok ? 'right' : 'wrong', tone: ok ? 'ok' : 'warn', title: ok ? `Bottle ${b}: ${CLASSES[answer]} is right` : `Bottle ${b} is not ${CLASSES[answer]}`, detail: [ok ? '' : 'Go back to your notebook: which observation have you not yet explained?', ...lines].filter(Boolean).join(' ') },
+        message: { at: s.acts + 1, key: ok ? 'right' : 'wrong', tone: ok ? 'ok' : 'warn', title: ok ? `Bottle ${b}: ${g.text} is right` : `Bottle ${b} is not as you say: ${g.text}`, detail: [ok ? '' : 'Go back to your notebook: which observation have you not yet explained?', ...lines].filter(Boolean).join(' ') },
       };
     }),
 
     /** After an attempt: what each standard test shows for the compound on the bench, from the same solver. */
     reveal: () => set((s) => (s.tries > 0 ? { revealed: true, acts: s.acts + 1 } : { acts: s.acts + 1, message: { at: s.acts + 1, key: 'reveal-early', tone: 'warn', title: 'Try an answer first', detail: 'The model tests are shown after an attempt.' } })),
   };
+
+  /* A yes or no for each constituent, one setter apiece (a control calls its setter with the value only) */
+  for (const p of PARTS ?? []) actions[`setAns_${p.id}`] = (v) => set((s) => ({ answers: { ...s.answers, [s.ctx.bottle]: { ...(s.answers[s.ctx.bottle] ?? {}), [p.id]: v } }, acts: s.acts + 1, message: null }));
+  void CLASSES; void answerText;
 
   installBase();
   set({ ...extra(), ...actions });

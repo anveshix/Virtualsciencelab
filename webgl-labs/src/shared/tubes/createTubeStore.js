@@ -50,8 +50,8 @@ export function createTubeStore(cfg) {
     opts: Object.fromEntries(Object.entries(cfg.options ?? {}).map(([k, o]) => [k, o.default])),
     analysis: cfg.analyse([], {}),
   });
-  /** A bath's temperature: a number, 'room', or a function of the store's state (a hot plate with a dial). */
-  const bathT = (tube, s) => { const b = baths[tube.bath] ?? baths.air; return b.T === 'room' ? roomC : typeof b.T === 'function' ? b.T(s) : b.T; };
+  /** A bath's temperature: a number, 'room', or a function of the store's state and of the tube in it (a hot plate with a dial; a flame that is only as hot as what is in the tube lets it be). */
+  const bathT = (tube, s) => { const b = baths[tube.bath] ?? baths.air; return b.T === 'room' ? roomC : typeof b.T === 'function' ? b.T(s, tube) : b.T; };
   const maxUnits = (id) => cfg.reagents.find((r) => r.id === id)?.maxUnits ?? 20;
   const setTube = (s, id, fn) => s.tubes.map((t) => (t.id === id ? fn(t) : t));
 

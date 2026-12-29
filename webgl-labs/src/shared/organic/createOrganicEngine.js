@@ -11,6 +11,7 @@
 import { emptyContent, pour, pourSample, shake as shakeContent, react, observe, describeTube, smellOf, PATH_CM } from './chemistry.js';
 import { COMPOUNDS, REAGENTS, DROP_ML } from './library.js';
 import { mulberry32 } from '../numerics.js';
+import { makeSpot, dryStep, spotLooks, airOver } from './paper.js';
 
 export { DROP_ML };
 export const TUBE_IDS = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -18,7 +19,7 @@ const TAGS = { A: '#38bdf8', B: '#fbbf24', C: '#34d399', D: '#f472b6', E: '#a78b
 export const SAMPLE = { id: 'sample', short: 'Unknown', formula: 'the unknown liquid', conc: {}, kind: 'sample', maxUnits: 40, swatch: '#caa86a' };
 export const PLATES = [40, 60, 80, 96];
 
-const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : /(ch|sh|s|x)$/.test(w) ? 'es' : 's'}`;
 
 /** Let a tube stand `seconds` at `tempC`, in steps small enough that the clock rate does not matter. */
 export function advance(content, tempC, seconds, dt = 2) {
@@ -37,7 +38,7 @@ export const given = (t, reagent, species) => (t.doses[reagent] ?? 0) * DROP_ML 
 export const leftOf = (t, reagent, species) => (t.content.n[species] ?? 0) / Math.max(1e-12, given(t, reagent, species));
 
 /** The gases a tube can give off, as a student would describe them. */
-export const GAS_WORDS = { CO2: 'colourless, odourless bubbles of gas', N2: 'bubbles of a colourless gas', NOx: 'brown fumes' };
+export const GAS_WORDS = { CO2: 'colourless, odourless bubbles of gas', N2: 'bubbles of a colourless gas', NOx: 'brown fumes', acrolein: 'white, choking fumes rising from the tube' };
 
 /** What the tube shows, in words: the contents, and the gas if it is still coming off (`elapsed` is the store's clock; without it, whatever gas the observation has). */
 export function observationText(tube, elapsed) {
@@ -55,8 +56,11 @@ export function observationText(tube, elapsed) {
  *   tests      [{ id, name, uses: [reagent ids that make it this test], key?: [the ones that say which test it is, default all of uses], allow?: [others that may be in the tube], standard: [steps], seeing, positive(t, c), faults(t, c, positive) }]
  *   expect     { compoundId: { testId: boolean } }   what the textbook gives, kept so that the notebook can say what a result rules out (verify.mjs holds it to the solver)
  *   shelf      reagent ids in shelf order
+ *   flame      the tubes may be held in a burner's flame (hot enough, once the water has boiled away, for a dry-heating test)
+ *   paper      a strip of filter paper for the grease-spot test (shared/organic/paper.js)
+ *   grading    { parts: [{ id, label, tests }], truth: { compoundId: [part ids] }, advice(…) → [lines] }: the answer is a yes or no for each of several constituents, not one class
  */
-export function createOrganicEngine({ bottles, seed, classes, classOf, expect, tests, shelf, shelfPitch = 0.185, devices = true, plates = PLATES, defaultPlate = 60 }) {
+export function createOrganicEngine({ bottles, seed, classes = {}, classOf = {}, expect = {}, tests, shelf, shelfPitch = 0.185, devices = true, plates = PLATES, defaultPlate = 60, flame = false, paper = false, grading = null }) {
   const N = bottles.length;
   const ORDER = (() => {
     const rng = mulberry32(seed);
@@ -70,12 +74,12 @@ export function createOrganicEngine({ bottles, seed, classes, classOf, expect, t
   const TEST = Object.fromEntries(tests.map((t) => [t.id, t]));
   const REAGENT = { sample: SAMPLE, ...Object.fromEntries(shelf.map((id) => [id, REAGENTS[id]])) };
   const shelfReagents = [SAMPLE, ...shelf.map((id) => REAGENTS[id])];
-  const bathTemp = (s, name) => (name === 'hot' ? Number(s.opts.plate) : name === 'ice' ? 2 : 25);
+  const bathTemp = (s, name, tube) => { const b = CFG.baths[name] ?? CFG.baths.air; return b.T === 'room' ? 25 : typeof b.T === 'function' ? b.T(s, tube) : b.T; };
 
   const CFG = {
     tubes: TUBE_IDS.map((id) => ({ id, label: id, tag: TAGS[id] })),
     roomC: 25,
-    baths: { air: { T: 'room', tau: 150 }, ice: { T: 2, tau: 40 }, hot: { T: (s) => Number(s.opts.plate), tau: 55 } },
+    baths: { air: { T: 'room', tau: 150 }, ice: { T: 2, tau: 40 }, hot: { T: (s) => Number(s.opts.plate), tau: 55 }, ...(flame ? { flame: { T: (s, tube) => (tube && tube.content.volumeMl > 0.02 ? 100.4 : 340), tau: 9 } } : {}) },
     options: { plate: { default: String(defaultPlate), values: plates.map(String) } },
     pathCm: PATH_CM,
     shelfPitch,
@@ -83,7 +87,7 @@ export function createOrganicEngine({ bottles, seed, classes, classOf, expect, t
     ctx: { bottle: 1 },
     volume: (c, o) => (o ? o.totalMl : c.volumeMl),
     initial: () => emptyContent(),
-    add: (content, reagent, mL, c) => (reagent.kind === 'sample' ? pourSample(content, compoundOfBottle(c.lab.bottle), c.units, c.tempC) : pour(content, REAGENTS[reagent.id], mL, c.tempC)),
+    add: (content, reagent, mL, c) => (reagent.kind === 'sample' ? pourSample(content, compoundOfBottle(c.lab.bottle), c.units, c.tempC) : pour(content, REAGENTS[reagent.id], mL, c.tempC, c.units)),
     observe: (content, T) => observe(content, T),
     settle: (content, T, dt) => react(content, T, dt),
     row: (a) => rowFor(a),
@@ -102,20 +106,31 @@ export function createOrganicEngine({ bottles, seed, classes, classOf, expect, t
   /** The reading of a tube for a test: positive or not, and what is wrong with the way it was run. */
   const evaluate = (test, t, c) => {
     const faults = [];
-    const extras = Object.keys(t.doses).filter((id) => t.doses[id] > 0 && id !== 'sample' && id !== 'water' && !test.uses.includes(id) && !(test.allow ?? []).includes(id));
+    const extras = Object.keys(t.doses ?? {}).filter((id) => t.doses[id] > 0 && id !== 'sample' && id !== 'water' && !test.uses.includes(id) && !(test.allow ?? []).includes(id));
     if (extras.length) faults.push(`${extras.map((id) => REAGENT[id].short).join(', ')} from another test is in this tube`);
-    const positive = Boolean(test.positive(t, c));
+    const raw = test.positive(t, c);
+    const positive = raw === null ? null : Boolean(raw);                      // null: a result that is neither a clear positive nor a clear negative
     faults.push(...(test.faults ? test.faults(t, c, positive) : []).filter(Boolean));
     return { positive, faults };
   };
 
+  /** The notebook line for the grease-spot test: a drop of the unknown on filter paper, read now. */
+  const rowOfSpot = (spot, elapsed) => {
+    const test = TEST.grease; const age = Math.max(0, elapsed - spot.at);
+    const looks = spotLooks(spot);
+    const v = evaluate(test, { spot, doses: {} }, { age, elapsed });
+    const note = v.faults.length ? `inconclusive: ${v.faults.join('; ')}` : v.positive === null ? 'weak' : v.positive ? `positive: ${test.seeing}` : 'negative';
+    return { tube: '—', kind: test.id, test: `${test.name}: a drop of the unknown on filter paper`, observation: `${looks.text} (${age < 120 ? `${Math.round(age)} s` : `${(age / 60).toFixed(1)} min`} after the drop)`, positive: v.positive, faults: v.faults, note };
+  };
+
   /** What was done to a tube, in the words of a notebook. */
   const doneTo = (tube) => {
-    const bits = Object.entries(tube.doses).filter(([, n]) => n > 0).map(([id, n]) => (id === 'sample' ? `${plural(n, 'drop')} of the unknown` : `${plural(n, 'drop')} ${REAGENT[id].short}`));
+    const bits = Object.entries(tube.doses).filter(([, n]) => n > 0).map(([id, n]) => (id === 'sample' ? `${plural(n, 'drop')} of the unknown` : `${plural(n, REAGENT[id].unit ?? 'drop')} ${REAGENT[id].short}`));
     if (!bits.length) return tube.dry ? 'dry tube' : 'empty tube';
     if (tube.content.shaken > 0) bits.push(`shaken${tube.content.shaken > 1 ? ` ×${tube.content.shaken}` : ''}`);
-    if (tube.content.maxT > 40) bits.push(`warmed (up to ${Math.round(tube.content.maxT)} °C)`);
+    if (tube.content.maxT > 40) bits.push(`${tube.content.maxT > 130 ? 'heated' : 'warmed'} (up to ${Math.round(tube.content.maxT)} °C)`);
     else if (tube.bath === 'ice') bits.push('in ice');
+    else if (tube.bath === 'flame') bits.push('in the flame');
     return bits.join(' + ');
   };
 
@@ -124,7 +139,7 @@ export function createOrganicEngine({ bottles, seed, classes, classOf, expect, t
     const test = detect(tube.doses);
     const t = { content: tube.content, obs: tube.obs, doses: tube.doses, tempC: tube.tempC };
     const verdict = test ? evaluate(test, t, { age, elapsed: ctx.elapsed }) : null;
-    const reading = verdict ? (verdict.positive ? `positive: ${test.seeing}` : 'negative') : '';
+    const reading = verdict ? (verdict.positive === null ? `weak: ${test.weak ?? 'neither a clear positive nor a clear negative'}` : verdict.positive ? `positive: ${test.seeing}` : 'negative') : '';
     return {
       bottle: ctx.lab?.bottle ?? '—', tube: tube.id, kind: test?.id ?? (Object.values(tube.doses).some((n) => n > 0) ? 'other' : 'blank'),
       test: test ? `${test.name}: ${doneTo(tube)}` : doneTo(tube),
@@ -186,9 +201,14 @@ export function createOrganicEngine({ bottles, seed, classes, classOf, expect, t
   function advice({ log, bottle, answer, result }) {
     const rows = log.filter((r) => r.bottle === bottle && r.kind !== 'conclusion' && r.kind !== 'appearance');
     const evidence = rows.filter(conclusive);
+    const bad = rows.filter((r) => r.faults?.length);
+    if (grading) {
+      const out = grading.advice({ rows, evidence, answer, result, TEST, plural });
+      if (bad.length) out.push(`${plural(bad.length, 'row')} ${bad.length === 1 ? 'was' : 'were'} flagged inconclusive in the notebook (${[...new Set(bad.flatMap((r) => r.faults))].slice(0, 2).join('; ')}).`);
+      return out;
+    }
     const open = consistentClasses(rows);
     const out = [];
-    const bad = rows.filter((r) => r.faults?.length);
     if (result.ok) {
       if (evidence.length < 3) out.push(`Only ${plural(evidence.length, 'conclusive test')} ${evidence.length === 1 ? 'stands' : 'stand'} behind this: a conclusion rests on several lines of evidence.`);
       else if (open.length > 1) out.push(`Your notebook alone could not yet tell ${open.map((c) => classes[c]).join(' from ')}; to separate them, run ${plan(open, rows).map((t) => t.name).join(', then ') || 'another test'}.`);
@@ -204,12 +224,32 @@ export function createOrganicEngine({ bottles, seed, classes, classOf, expect, t
     return out;
   }
 
+  /* ── The answer: one class, or a yes or no for each constituent ────────────────────────────────────────────────────────────────────────── */
+
+  const PARTS = grading?.parts ?? null;
+  const truthOf = (bottle) => new Set(grading?.truth[compoundIdOfBottle(bottle)] ?? []);
+  /** Whether an answer is complete, whether it is right, and what it says in words. */
+  const check = (bottle, answer) => {
+    if (!PARTS) return { complete: Boolean(answer), ok: answer === classOfBottle(bottle), text: classes[answer] ?? '' };
+    const complete = PARTS.every((p) => answer?.[p.id] === 'yes' || answer?.[p.id] === 'no');
+    const t = truthOf(bottle);
+    return { complete, ok: complete && PARTS.every((p) => (answer[p.id] === 'yes') === t.has(p.id)), text: answerText(answer) };
+  };
+  const answerText = (answer) => {
+    if (!PARTS) return classes[answer] ?? '?';
+    const yes = PARTS.filter((p) => answer?.[p.id] === 'yes').map((p) => p.label);
+    const unset = PARTS.filter((p) => !answer?.[p.id]).length;
+    return `${yes.length ? yes.join(', ') : 'none of the constituents'}${unset ? ` (${unset} not answered)` : ''}`;
+  };
+  /** What a bottle holds, in words: the class, or its constituents. */
+  const classText = (cid) => (PARTS ? `contains ${PARTS.filter((p) => grading.truth[cid]?.includes(p.id)).map((p) => p.label).join(', ') || 'none of the constituents'}` : classes[classOf[cid]]);
+
   /* ── The standard tests, run on a compound by the same solver ────────────────────────────────────────────────────────────────────────────── */
 
   /** Run a test's standard procedure on a compound: what is seen, and what the notebook would read. Each step acts on the run's state { c, T, doses, lines, waited, elapsed }. */
   const STEP = {
     sample: (r, a) => { r.c = pourSample(r.c, r.comp, a, r.T); r.doses.sample = (r.doses.sample ?? 0) + a; r.lines.push(`${plural(a, 'drop')} of the unknown`); r.waited = 0; },
-    pour: (r, a, b) => { r.c = pour(r.c, REAGENTS[a], b * DROP_ML, r.T); r.doses[a] = (r.doses[a] ?? 0) + b; r.lines.push(`${plural(b, 'drop')} ${REAGENTS[a].formula}`); r.waited = 0; },
+    pour: (r, a, b) => { const g = REAGENTS[a]; r.c = pour(r.c, g, g.unit === 'pinch' ? 0 : b * DROP_ML, r.T, b); r.doses[a] = (r.doses[a] ?? 0) + b; r.lines.push(`${plural(b, g.unit ?? 'drop')} ${g.formula}`); r.waited = 0; },
     clear: (r, a) => {
       let k = 0;
       while (k < 80 && observe(r.c, r.T).allSolids.some((s) => s.id === 'Ag2O' && s.mg > 0.05)) { r.c = pour(r.c, REAGENTS[a], DROP_ML, r.T); r.doses[a] = (r.doses[a] ?? 0) + 1; k += 1; }
@@ -217,6 +257,12 @@ export function createOrganicEngine({ bottles, seed, classes, classOf, expect, t
     },
     shake: (r) => { r.c = shakeContent(r.c); r.lines.push('shake the tube'); },
     T: (r, a) => { r.T = a; r.lines.push(a < 10 ? `in an ice bath (${a} °C)` : `in a water bath at ${a} °C`); },
+    flame: (r, a) => {
+      for (let t = 0; t < a; t += 1) { r.T += ((r.c.volumeMl > 0.02 ? 100.4 : 340) - r.T) * (1 - Math.exp(-1 / 9)); r.c = react(r.c, r.T, 1); }
+      r.elapsed += a; r.waited += a; r.lines.push(`heat in the flame for ${a} s`);
+    },
+    spot: (r) => { r.spot = makeSpot(r.comp, 1, 0); r.lines.push('a drop of the unknown on filter paper'); r.waited = 0; },
+    dry: (r, a) => { r.spot = dryStep(r.spot, a, 25); r.elapsed += a; r.waited += a; r.lines.push(`let the paper dry ${Math.round(a / 60)} min`); },
     wait: (r, a) => { r.c = advance(r.c, r.T, a); r.elapsed += a; r.waited += a; r.lines.push(`stand ${a < 120 ? `${a} s` : `${Math.round(a / 60)} min`}`); },
   };
 
@@ -224,8 +270,12 @@ export function createOrganicEngine({ bottles, seed, classes, classOf, expect, t
     const r = { comp: COMPOUNDS[compoundId], c: emptyContent(), T: 25, doses: {}, lines: [], waited: 0, elapsed: 0 };
     for (const [kind, a, b] of test.standard) STEP[kind](r, a, b);
     const obs = observe(r.c, r.T);
-    const verdict = evaluate(test, { content: r.c, obs, doses: r.doses, tempC: r.T }, { age: r.waited, elapsed: r.elapsed });
-    return { test, lines: r.lines, obs, text: observationText({ obs, gasAt: 0 }), positive: verdict.positive, faults: verdict.faults, procedure: r.lines.join(', then ') };
+    const verdict = evaluate(test, { content: r.c, obs, doses: r.doses, tempC: r.T, spot: r.spot }, { age: r.waited, elapsed: r.elapsed });
+    /* The gas that came off during the procedure is part of what was seen, even when it has gone by the end of it */
+    const base = r.spot ? spotLooks(r.spot).text : observationText({ obs, gasAt: 0 });
+    const gave = Object.entries(r.c.gasTotal ?? {}).filter(([k, v]) => v > 0.003 && GAS_WORDS[k] && !base.includes(GAS_WORDS[k])).map(([k]) => GAS_WORDS[k]);
+    const text = gave.length ? `${base}; it gave off ${gave.join(' and ')}` : base;
+    return { test, lines: r.lines, obs, text, positive: verdict.positive, faults: verdict.faults, procedure: r.lines.join(', then ') };
   }
 
   const modelEvidence = (compoundId) => tests.map((t) => runStandard(compoundId, t));
@@ -239,7 +289,7 @@ export function createOrganicEngine({ bottles, seed, classes, classOf, expect, t
     const o = t.obs;
     if (t.content.spilledMl > 0) return { key: 'spilled', tone: 'warn', title: `Tube ${t.id} was overfilled`, detail: `${t.content.spilledMl.toFixed(1)} mL ran over the rim, taking its share of everything with it. Take a fresh tube.` };
     if (s.message && s.message.at === s.acts) return { key: s.message.key, tone: s.message.tone ?? 'warn', title: s.message.title, detail: s.message.detail };
-    if (Math.abs(t.tempC - bathTemp(s, t.bath)) > 1.5) return { key: 'changing', tone: 'info', title: `Tube ${t.id}: ${t.tempC.toFixed(0)} °C and still changing`, detail: 'A tube takes about a minute to come to the bath. Several of these tests need the heat; some, kept warm, spoil.' };
+    if (Math.abs(t.tempC - bathTemp(s, t.bath, t)) > 1.5) return { key: 'changing', tone: 'info', title: `Tube ${t.id}: ${t.tempC.toFixed(0)} °C and still changing`, detail: 'A tube takes about a minute to come to the bath. Several of these tests need the heat; some, kept warm, spoil.' };
     if (!Object.values(t.doses).some((n) => n > 0)) return { key: 'rest', tone: 'info', title: `Tube ${t.id}: empty`, detail: `Choose a reagent and a number of drops. The unknown is on the shelf as well — a few drops of it go into the tube like any other reagent. A drop is 0.05 mL.` };
     const age = Math.max(0, s.elapsed - t.doseAt);
     const when = age < 2 ? 'just now' : age < 120 ? `${Math.round(age)} s after the last addition` : `${(age / 60).toFixed(1)} min after the last addition`;
@@ -248,6 +298,7 @@ export function createOrganicEngine({ bottles, seed, classes, classOf, expect, t
 
   return {
     BOTTLES: N, ORDER, bottles, compoundIdOfBottle, compoundOfBottle, classOfBottle, CLASSES: classes, classOf, expect, TESTS: tests, TEST, REAGENT, CFG, shelf, bathTemp, doneTo, statusOf, detect, evaluate,
+    PARTS, truthOf, check, answerText, classText, rowOfSpot, hasPaper: paper, hasFlame: flame, spotLooks, makeSpot, dryStep, airOver,
     runStandard, modelEvidence, appearanceOf, smellOfCompound, analyse, advice, consistentClasses, separating, plan, conclusive, plates,
   };
 }

@@ -118,12 +118,15 @@ export function forkComps(hz, hid, forkId, hardness, t0, t) {
 export function mainsStep(m, dt, z) { m.dev += (-m.dev / MAINS.tau) * dt + MAINS.sd * Math.sqrt((2 * dt) / MAINS.tau) * z; return m; }
 /**
  * What the mains drives, when it does: with a horseshoe magnet the wire carries the current across the field and is pushed at the mains' frequency, whatever it is made of; with an
- * electromagnet only a wire that a magnet attracts is pulled, and it is pulled on both half cycles, so the wire is driven at twice the mains. `amps` is the rheostat's current.
+ * electromagnet only a wire that a magnet attracts is pulled, and it is pulled on both half cycles, so the wire is driven at twice the mains; an iron wire in a horseshoe magnet's field is
+ * driven both ways at once. `amps` is the rheostat's current.
  */
 export function mainsComps(P, driver, mainsHz, amps) {
   if (driver === 'electromagnet') return P.ferro ? [{ f: 2 * mainsHz, a: EM_A0 * amps }] : [];
-  return [{ f: mainsHz, a: PM_A0 * amps }];
+  return P.ferro ? [{ f: mainsHz, a: PM_A0 * amps }, { f: 2 * mainsHz, a: MIX_REL * PM_A0 * amps }] : [{ f: mainsHz, a: PM_A0 * amps }];
 }
+/** An iron wire in a horseshoe magnet's field is pushed by the current at the mains' frequency and also magnetised and pulled, on both half cycles, at twice it: this fraction of the push. */
+export const MIX_REL = 0.6;
 /** Plastic stretch of a wire held beyond its elastic limit: the creep rate, 1/s, at tension T. */
 export const CREEP_RATE = 0.02;
 export const creepRate = (P, T) => (T > P.Ty ? (CREEP_RATE * (T - P.Ty)) / P.Ty : 0);

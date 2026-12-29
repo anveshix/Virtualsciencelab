@@ -157,10 +157,25 @@ const limp = (P) => ({ ...P, EI: 0 });
   else { assert.ok(false, 'the test load must be past the limit'); }
   c.s().newWire(); assert.equal(c.wire.state, 'sound', 'a new wire is sound'); assert.equal(c.s().creep, 0);
   const d = mk({ drive: 'mains', maxWeights: 8 }); d.s().setSource('mains'); d.s().switchOn(); assert.equal(d.wire.state, 'burnt', 'the wire on the mains melts through'); assert.equal(d.s().message.key, 'mains-direct');
-  d.s().switchOn(); assert.equal(d.s().message.key, 'burnt', 'and a burnt wire cannot be driven'); d.s().newWire(); assert.equal(d.wire.state, 'sound');
+  d.s().switchOn(); assert.equal(d.s().message.key, 'burnt', 'and a burnt wire cannot be driven'); d.s().setDriver('electromagnet'); d.s().setAmps(1.5); d.s().setMagnet(0.3); d.s().newWire(); assert.equal(d.wire.state, 'sound'); assert.equal(d.s().source, 'transformer', 'after a burn the lead goes back to the transformer'); assert.deepEqual([d.s().driver, d.s().amps, d.s().magnetX], ['electromagnet', 1.5, 0.3], 'and the magnet, the rheostat and the magnet’s place are as they were');
   d.s().setSource('transformer'); d.s().switchOn(); assert.equal(d.drive.state, 'driving', 'through the transformer it is safe'); d.s().switchOff(); assert.equal(d.drive.state, 'idle');
   const e = mk(); e.s().record(); assert.equal(e.s().rows[0].ringing, false, 'a row can be recorded with no fork ringing, and says so'); assert.equal(e.s().rows[0].rider, 'on');
   ok.push('a rider three centimetres off the resonance stays put and does not dance; at the resonance it is thrown only after the dwell time, and a thrown rider cannot be moved until a new one is put on; a fork stops by itself after six time constants and changing fork silences it; the same seed gives the same bench; brass loaded beyond its limit creeps without end and stays stretched until it is replaced; the wire connected to the mains burns through (and a burnt wire cannot be driven), through the transformer it does not; a row records whether anything was ringing.');
+}
+
+/* ── 8 · What a control may send ──────────────────────────────────────────────────────────────── */
+{
+  const mk = (o = {}) => { const b = createSonometerBench({ code: 'T', seed: 5, analyse: () => ({}), empty: {}, register: false, ...o }); return { ...b, s: () => b.useStore.getState() }; };
+  const a = mk({ drive: 'mains', maxWeights: 8 }); const before = JSON.stringify([a.s().nW, a.s().amps, a.s().magnetX, a.s().riderX, a.s().span]);
+  for (const bad of [NaN, Infinity, -Infinity, '', null, undefined, 'x']) {
+    a.s().setLoad(bad); a.s().setAmps(bad); a.s().setMagnet(bad); a.s().setRider(bad); a.s().setSpan(bad); a.s().nudgeSpan(bad);
+    assert.equal(JSON.stringify([a.s().nW, a.s().amps, a.s().magnetX, a.s().riderX, a.s().span]), before, `a load, a current, a magnet, a rider or a bridge sent ${String(bad)} leaves the bench as it was`);
+  }
+  a.s().setAmps(99); assert.equal(a.s().amps, 2, 'the rheostat is capped at 2 A'); a.s().setAmps(-1); assert.equal(a.s().amps, 0.1, 'and cannot go below 0.1 A'); a.s().setMagnet(7); assert.equal(a.s().magnetX, 0.95); a.s().setMagnet(-7); assert.equal(a.s().magnetX, 0.05); a.s().setLoad(99); assert.equal(a.s().nW, 8, 'the weights stop at the tray');
+  const P = S.derive('steel', S.freshHidden(mulberry32(5), gaussian, { maxWeights: 8 })); const B = S.derive('brass', S.freshHidden(mulberry32(5), gaussian, { maxWeights: 8 }));
+  const [m1, m2] = S.mainsComps(P, 'permanentMagnet', 50, 1); assert.equal(m1.f, 50); assert.equal(m2.f, 100); near(m2.a / m1.a, S.MIX_REL, 1e-12, 'an iron wire in a horseshoe magnet is driven at the mains and, a fraction as strongly, at twice it');
+  assert.equal(S.mainsComps(B, 'permanentMagnet', 50, 1).length, 1, 'a brass wire only at the mains'); assert.equal(S.mainsComps(B, 'electromagnet', 50, 1).length, 0, 'an electromagnet does not move it'); assert.deepEqual(S.mainsComps(P, 'electromagnet', 50, 1).map((c) => c.f), [100], 'and drives iron at twice the mains alone');
+  ok.push('a load, a current, a magnet, a rider or a bridge sent NaN, ±∞, an empty string, null, undefined or text leaves the bench as it was; the rheostat is held between 0.1 and 2 A and the magnet on the wire; an iron wire in a horseshoe magnet answers at the mains and at twice it (0.6 as strongly), brass only at the mains, and an electromagnet drives iron alone at twice the mains.');
 }
 
 console.log('shared/sonometer VERIFIED\n');

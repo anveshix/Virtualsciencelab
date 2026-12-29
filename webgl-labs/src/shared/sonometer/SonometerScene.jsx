@@ -70,8 +70,8 @@ function Bridge({ x, side }) {
 
 /** The wire: peg → fixed bridge, the vibrating span (redrawn every frame), movable bridge → pulley, and the cord and weights below. */
 function WireAndLoad({ useStore }) {
-  const wireId = useStore((s) => s.wireId); const span = useStore((s) => s.span); const nW = useStore((s) => s.nW);
-  const hex = WIRES[wireId].hex; const live = useRef();
+  const wireId = useStore((s) => s.wireId); const span = useStore((s) => s.span); const nW = useStore((s) => s.nW); const burnt = useStore((s) => s.wireState === 'burnt');
+  const hex = burnt ? '#1f2937' : WIRES[wireId].hex; const live = useRef();
   const xl = SX(X_LEFT); const xr = SX(X_LEFT + span);
   const N = 72; const buf = useMemo(() => new Float32Array((N + 1) * 3), []);
   useFrame(({ clock }) => {
@@ -88,7 +88,7 @@ function WireAndLoad({ useStore }) {
   return (
     <group>
       <Line points={[[-0.545, TOP + 0.04, 0], [xl, WIRE_Y, 0]]} color={hex} lineWidth={2} />
-      <Line ref={live} points={[[xl, WIRE_Y, 0], [xr, WIRE_Y, 0]]} color={hex} lineWidth={2.4} />
+      {burnt ? <Line points={[[xl, WIRE_Y, 0], [xl + 0.12 * (xr - xl), WIRE_Y - 0.012, 0]]} color={hex} lineWidth={2.4} /> : <Line ref={live} points={[[xl, WIRE_Y, 0], [xr, WIRE_Y, 0]]} color={hex} lineWidth={2.4} />}
       <Line points={[[xr, WIRE_Y, 0], [PULLEY_X, WIRE_Y, 0]]} color={hex} lineWidth={2} />
       <Hanging nW={nW} hex={hex} />
     </group>
@@ -156,6 +156,20 @@ function Fork({ useStore }) {
   );
 }
 
+/** The step-down transformer (or the mains plug, when it is the mains that is connected) with its lamp, and the leads to the two ends of the wire. */
+function Supply({ useStore }) {
+  const on = useStore((s) => s.supply === 'on'); const direct = useStore((s) => s.source === 'mains');
+  return (
+    <group>
+      <mesh position={[-0.3, TABLE + 0.05, -0.2]} castShadow><boxGeometry args={[0.2, 0.1, 0.14]} /><meshStandardMaterial color={direct ? '#7f1d1d' : '#243b53'} roughness={0.6} metalness={0.3} /></mesh>
+      <mesh position={[-0.235, TABLE + 0.108, -0.17]}><sphereGeometry args={[0.009, 16, 16]} /><meshStandardMaterial color={on ? '#22c55e' : '#14532d'} emissive={on ? '#22c55e' : '#000000'} emissiveIntensity={on ? 2.2 : 0} /></mesh>
+      {[-0.38, -0.34].map((x) => (<mesh key={x} position={[x, TABLE + 0.104, -0.2]}><cylinderGeometry args={[0.007, 0.007, 0.01, 16]} /><meshStandardMaterial color={x < -0.36 ? '#dc2626' : '#1d4ed8'} metalness={0.5} roughness={0.4} /></mesh>))}
+      <Line points={[[-0.38, TABLE + 0.112, -0.2], [-0.45, TOP + 0.07, -0.1], [-0.545, TOP + 0.04, 0.0]]} color="#dc2626" lineWidth={2.4} />
+      <Line points={[[-0.34, TABLE + 0.112, -0.2], [-0.3, TABLE + 0.03, -0.285], [0.5, TABLE + 0.03, -0.285], [PULLEY_X - 0.02, WIRE_Y - 0.03, -0.05], [PULLEY_X, WIRE_Y, 0.0]]} color="#1d4ed8" lineWidth={2.4} />
+    </group>
+  );
+}
+
 /** A magnet over the wire: a horseshoe straddling it, or an electromagnet's coil under it. */
 function Magnet({ useStore }) {
   const grp = useRef(); const driver = useStore((s) => s.driver);
@@ -189,7 +203,7 @@ export function SonometerScene({ useStore, drive = 'fork' }) {
       <Bridge x={SX(X_LEFT + span)} side="right" />
       <WireAndLoad useStore={useStore} />
       <Rider useStore={useStore} />
-      {drive === 'fork' ? <Fork useStore={useStore} /> : <Magnet useStore={useStore} />}
+      {drive === 'fork' ? <Fork useStore={useStore} /> : <><Magnet useStore={useStore} /><Supply useStore={useStore} /></>}
     </>
   );
 }

@@ -20,6 +20,8 @@ export const RIDER = { id: 'sonometer-rider', initial: 'on', states: { on: { on:
 export const WIRE = { id: 'sonometer-wire', initial: 'sound', states: { sound: { on: { YIELD: 'stretched', BURN: 'burnt' } }, stretched: { on: { YIELD: {}, BURN: 'burnt' } }, burnt: { on: {} } }, on: { REPLACE: 'sound' } };
 
 const lim = (x, a, b) => Math.min(b, Math.max(a, x));
+/** A number from whatever a control sent, or null: a cleared field or a bad event must never put NaN in the bench. */
+const fin = (x) => { const n = Number(x); return x !== null && x !== '' && Number.isFinite(n) ? n : null; };
 const readScale = (x, z) => Math.round((x + 0.0002 * z) / S.LC) * S.LC;            // an edge against the scale: half a millimetre, and an eye's judgement of 0.2 mm
 const SIDE = { up: 1, down: -1, free: 0 };
 const SURFACES = ['pad', 'bench']; const COUNTS = ['weights', 'both']; const SOURCES = ['transformer', 'mains']; const DRIVERS = ['permanentMagnet', 'electromagnet'];
@@ -95,11 +97,12 @@ export function createSonometerBench({
       /** Another wire on the box: the notebook was of the wire that was there, so it starts again. */
       setWire: (id) => {
         if (!wires.includes(id) || !S.WIRES[id]) return;
-        set((s) => ({ ...baseState(id), speed: s.speed, eye: s.eye, bench: s.bench + 1, acts: s.acts + 1, message: { key: 'new-wire', tone: 'info', title: `${S.WIRES[id].label} on the box`, detail: 'The notebook starts again: its readings were of another wire.', at: s.acts + 1 } }));
+        /* The apparatus around the wire stays as the student set it; the wire, and what it had been through, are new. After a burn the lead goes back to the transformer. */
+        set((s) => ({ ...baseState(id), ...(drive === 'mains' ? { driver: s.driver, amps: s.amps, magnetX: s.magnetX, source: s.wireState === 'burnt' ? 'transformer' : s.source } : {}), count: s.count, speed: s.speed, eye: s.eye, bench: s.bench + 1, acts: s.acts + 1, message: { key: 'new-wire', tone: 'info', title: `${S.WIRES[id].label} on the box`, detail: 'The notebook starts again: its readings were of another wire.', at: s.acts + 1 } }));
       },
       newWire: () => get().setWire(get().wireId),
       setLoad: (n) => {
-        const s = get(); const nn = lim(Math.round(Number(n)), 0, maxWeights); if (nn === s.nW) return;
+        const s = get(); const v = fin(n); if (v === null) return; const nn = lim(Math.round(v), 0, maxWeights); if (nn === s.nW) return;
         set({ nW: nn, pulley: nn > s.nW ? 'up' : 'down', acts: s.acts + 1, message: null }); s.view.throws.length = 0; reflow();
       },
       addWeight: () => (get().nW >= maxWeights ? say({ key: 'all-on', tone: 'info', title: `All ${maxWeights} weights are on`, detail: 'There are no more on the tray.' }) : get().setLoad(get().nW + 1)),
@@ -111,14 +114,14 @@ export function createSonometerBench({
       /** Which mass goes in the notebook as the tension's: the weights only, or the weights and the hanger. */
       setCount: (v) => { if (oneOf(COUNTS, v)) set((s) => ({ count: v, acts: s.acts + 1, message: null })); },
       /** The movable bridge: the span between the bridges' inner edges, in cm on the scale. */
-      nudgeSpan: (mm) => get().setSpan(get().span * 100 + Number(mm) / 10),
+      nudgeSpan: (mm) => { const d = fin(mm); if (d !== null) get().setSpan(get().span * 100 + d / 10); },
       setSpan: (cm) => {
-        if (!Number.isFinite(Number(cm))) return;
-        const s = get(); const m = lim(Math.round(Number(cm) / 100 / S.SPAN.step) * S.SPAN.step, S.SPAN.min, S.SPAN.max); if (Math.abs(m - s.span) < 1e-9) return;
+        const v = fin(cm); if (v === null) return;
+        const s = get(); const m = lim(Math.round(v / 100 / S.SPAN.step) * S.SPAN.step, S.SPAN.min, S.SPAN.max); if (Math.abs(m - s.span) < 1e-9) return;
         set({ span: m, approach: m > s.span ? 1 : -1, acts: s.acts + 1, message: null });
       },
       /** The rider's place along the span (a fraction of it). */
-      setRider: (x) => { if (riderM.matches('thrown')) return say({ key: 'rider-gone', tone: 'warn', title: 'The rider has been thrown off', detail: 'Put a new one on the wire.' }); set({ riderX: lim(Math.round(Number(x) * 100) / 100, 0.05, 0.95) }); return undefined; },
+      setRider: (x) => { if (riderM.matches('thrown')) return say({ key: 'rider-gone', tone: 'warn', title: 'The rider has been thrown off', detail: 'Put a new one on the wire.' }); const v = fin(x); if (v !== null) set({ riderX: lim(Math.round(v * 100) / 100, 0.05, 0.95) }); return undefined; },
       /** A new rider, at the middle of the span or where it was. */
       newRider: () => { riderM.send('PLACE'); set((s) => ({ riderState: riderM.state, acts: s.acts + 1, message: null })); get().view.dwell = 0; },
       centreRider: () => { riderM.send('PLACE'); set((s) => ({ riderState: riderM.state, riderX: 0.5, acts: s.acts + 1, message: null })); get().view.dwell = 0; },
@@ -135,8 +138,8 @@ export function createSonometerBench({
 
       /* ── the supply (mains labs) ────────────────────────────────────────── */
       setDriver: (id) => { if (oneOf(DRIVERS, id)) set((s) => ({ driver: id, acts: s.acts + 1, message: null })); },
-      setAmps: (a) => set({ amps: lim(Math.round(Number(a) * 10) / 10, 0.1, 2) }),
-      setMagnet: (x) => set({ magnetX: lim(Math.round(Number(x) * 100) / 100, 0.05, 0.95) }),
+      setAmps: (a) => { const v = fin(a); if (v !== null) set({ amps: lim(Math.round(v * 10) / 10, 0.1, 2) }); },
+      setMagnet: (x) => { const v = fin(x); if (v !== null) set({ magnetX: lim(Math.round(v * 100) / 100, 0.05, 0.95) }); },
       setSource: (v) => { if (oneOf(SOURCES, v)) set((s) => ({ source: v, acts: s.acts + 1, message: null })); },
       switchOn: () => {
         const s = get();
@@ -146,12 +149,14 @@ export function createSonometerBench({
           return say({ key: 'mains-direct', tone: 'warn', title: 'The wire was connected to the mains', detail: 'It melts through in a flash and the fuse goes: 230 V on a thin wire is lethal. Fit a new wire, and always use the step-down transformer.' });
         }
         if (s.supply === 'on') return undefined;
-        driveM.send('START'); set((x) => ({ supply: 'on', driveState: driveM.state, acts: x.acts + 1, message: null })); return undefined;
+        driveM.send('START'); set((x) => ({ supply: 'on', driveState: driveM.state, acts: x.acts + 1, message: null }));
+        if (!S.mainsComps(physical(s).P, s.driver, mainsHz(s), s.amps).length) return say({ key: 'no-pull', tone: 'warn', title: 'The electromagnet does nothing to a brass wire', detail: 'It attracts only iron: a brass wire is not pulled at all. Fit the steel (soft-iron) wire, or use the horseshoe magnet.' });
+        return undefined;
       },
       switchOff: () => { driveM.send('STOP'); set((s) => ({ supply: 'off', driveState: driveM.state, acts: s.acts + 1, message: null })); },
 
       /* ── the notebook ───────────────────────────────────────────────────── */
-      renew: () => set((s) => ({ analysis: analyse({ rows: s.rows, revealed: s.revealed, wireId: s.wireId, hangerKg, weightKg }) })),
+      renew: () => set((s) => ({ analysis: analyse({ rows: s.rows, revealed: s.revealed, wireId: s.wireId, hangerKg, weightKg, state: s }) })),
       /** Both bridges' inner edges read against the scale from where the eye is, now. */
       record: () => {
         const s = get(); const ph = physical(s); const comps = compsOf(s, ph, s.t); const par0 = S.parallax(s.eye, ph.x0); const par1 = S.parallax(s.eye, ph.x1);

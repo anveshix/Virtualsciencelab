@@ -78,30 +78,38 @@ export const sOf = (gap, R, l) => (gap === 'left' ? (R * (100 - l)) / l : gap ==
 export const bridgeFresh = () => ({ rows: [], zeroRows: [], revealed: false });
 
 /**
+ * The jockey of a wire on a board (part `id`: a metre bridge's, or a potentiometer wire): where it stands, in cm of the wire, and whether it is pressed. Moving it while it is pressed drags
+ * it along the wire and scrapes it: a step in the wire's resistance where the contact went over it, in proportion to how far it was dragged (scrapes close together make one), kept on
+ * the wire that was on the board (`which`, if the part has several).
+ */
+export function jockeyActions({ get, commit, rnd }, id = 'br') {
+  return {
+    setJockey: (cm) => {
+      const s = get(); const ps = s.p[id]; const x = Math.min(0.995, Math.max(0.005, Number(cm) / 100));
+      if (ps.down && Math.abs(x - ps.x) > 0.002) {
+        const mid = (x + ps.x) / 2; const dk = Math.min(0.003, 0.00025 * Math.abs(x - ps.x) * 100 * (0.5 + rnd())); const mine = (c) => c.w === ps.which;
+        const near = ps.scars.findIndex((c) => mine(c) && Math.abs(c.x - mid) < 0.01);
+        const scars = near >= 0 ? ps.scars.map((c, i) => (i === near ? { ...c, k: Math.min(0.006, c.k + dk) } : c)) : [...ps.scars.slice(-39), { x: mid, k: dk, w: ps.which }];
+        return commit({ p: { ...s.p, [id]: { ...ps, x, scars, drag: ps.drag + 1 } } }, { key: 'scraped', tone: 'warn', title: 'You dragged the jockey along the wire', detail: 'Pressed, it scraped the wire: the wire is no longer uniform there. Lift the jockey, move it, then press it for an instant.' });
+      }
+      return get().setPart(id, { x });
+    },
+    nudgeJockey: (dcm) => get().setJockey(get().p[id].x * 100 + Number(dcm)),
+    pressJockey: (down) => get().setPart(id, { down: down === true || down === 'down' }),
+  };
+}
+
+/**
  * `unknown(s)` says what the unknown is, now: `{ label, gap, note?, none?, extra? }` — the label written in the row ('wire', 'A', 'series'…), the gap it sits in (null: in none), a note
  * for the row, what to say when it is in none, and any further fields for the row. `renew()` is called when the notebook changes.
  */
 export function bridgeActions({ set, get, commit, say, rnd }, { unknown, renew, truthOf }) {
-  const nudge = (dcm) => get().setJockey(get().p.br.x * 100 + dcm);
   return {
     /* the circuit */
     setKey: (closed) => get().setPart('key', { closed: closed === true || closed === 'closed' }),
     setSupply: (volts) => { const k = BRIDGE_PARTS.bat.volts.indexOf(Number(volts)); if (k >= 0) get().setPart('bat', { k }); },
     setProt: (inn) => get().setPart('g', { prot: inn === true || inn === 'in' }),
-    /** Where the jockey stands, in cm of the wire; moving it while it is pressed drags it along the wire and scrapes it. */
-    setJockey: (cm) => {
-      const s = get(); const ps = s.p.br; const x = Math.min(0.995, Math.max(0.005, Number(cm) / 100));
-      if (ps.down && Math.abs(x - ps.x) > 0.002) {
-        /* a scrape is a step in the wire's resistance where the contact went over it, in proportion to how far it was dragged; scrapes close together make one */
-        const mid = (x + ps.x) / 2; const dk = Math.min(0.003, 0.00025 * Math.abs(x - ps.x) * 100 * (0.5 + rnd()));
-        const near = ps.scars.findIndex((c) => Math.abs(c.x - mid) < 0.01);
-        const scars = near >= 0 ? ps.scars.map((c, i) => (i === near ? { ...c, k: Math.min(0.006, c.k + dk) } : c)) : [...ps.scars.slice(-39), { x: mid, k: dk }];
-        return commit({ p: { ...s.p, br: { ...ps, x, scars, drag: ps.drag + 1 } } }, { key: 'scraped', tone: 'warn', title: 'You dragged the jockey along the wire', detail: 'Pressed, it scraped the wire: the wire is no longer uniform there. Lift the jockey, move it, then press it for an instant.' });
-      }
-      return get().setPart('br', { x });
-    },
-    nudgeJockey: (dcm) => nudge(Number(dcm)),
-    pressJockey: (down) => get().setPart('br', { down: down === true || down === 'down' }),
+    ...jockeyActions({ get, commit, rnd }),
     /* the notebook */
     readZeros: () => {
       const s = get(); const r = get().readDial('g');

@@ -8,10 +8,10 @@ import { BR, BOX, SCALE_PARALLAX_CM, boxMarked } from './bridgeKit.js';
 
 const MM_PX = 26;                                               // pixels per millimetre in the lens
 
-export function makeBridgePanels(useStore) {
+export function makeBridgePanels(useStore, { part = 'br', def = BR } = {}) {
   function ScaleWindow() {
-    const x = useStore((s) => Math.round(s.p.br.x * 1e5) / 1e5); const down = useStore((s) => s.p.br.down); const eye = useStore((s) => s.eye);
-    const pos = (x * 100 + BR.scaleZero) * 10; const par = (EYES[eye] ?? 0) * SCALE_PARALLAX_CM * 10;     // mm on the scale under the jockey, and the shift of the index for the eye
+    const x = useStore((s) => Math.round(s.p[part].x * 1e5) / 1e5); const down = useStore((s) => s.p[part].down); const eye = useStore((s) => s.eye);
+    const pos = (x * 100 + def.scaleZero) * 10; const par = (EYES[eye] ?? 0) * SCALE_PARALLAX_CM * 10;     // mm on the scale under the jockey, and the shift of the index for the eye
     const CX = 320; const first = Math.ceil(pos - 12.5); const ticks = [];
     for (let mm = first; mm <= pos + 12.5; mm += 1) {
       const px = CX + (mm - pos) * MM_PX; const ten = mm % 10 === 0; const five = mm % 5 === 0;

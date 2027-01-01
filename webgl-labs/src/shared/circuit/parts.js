@@ -245,6 +245,29 @@ export const KINDS = {
   },
 
   /**
+   * A potentiometer wire: a metre of one of the wires on the shelf (`wires`; `which` is the one on the board) stretched along a board beside a metre scale, between two end terminals, with a
+   * jockey that touches it where the student presses. The wire of the metre bridge, without its strips: a little uneven, scraped (a step in its resistance) wherever the jockey has been dragged
+   * while pressed, a little resistance in each end clamp and at the jockey's tip, and a resistance ρ(T) L / A that rises with the heat the current puts into it. `scars` remember which wire they are on.
+   */
+  potwire: {
+    terms: { A: 'left end terminal (the 0 cm end)', B: 'right end terminal (the 100 cm end)', J: 'the jockey' },
+    posts: (d) => { const h = d.span / 2; return { A: [-h - 0.1, 0.12, -0.12], B: [h + 0.1, 0.12, -0.12], J: [h + 0.1, 0.12, 0.27] }; },
+    init: (d) => ({ which: Object.keys(d.wires)[0], x: 0.5, down: false, scars: [], T: AMBIENT_C, drag: 0 }),
+    elements(d, s, n) {
+      const R = wireR({ ...d.wires[s.which], L: d.L }, s.T); const F = bridgeF(d, s.x, s.scars.filter((c) => c.w === s.which));
+      return [
+        Z('eA', n('A'), n('~l'), d.endA), Z('wA', n('~l'), n('~j'), R * F), Z('wB', n('~j'), n('~r'), R * (1 - F)), Z('eB', n('~r'), n('B'), d.endB),
+        s.down ? Z('jockey', n('~j'), n('J'), d.contact) : Z('lifted', n('~j'), n('J'), OPEN),
+      ];
+    },
+    advance(d, s, c) {
+      const w = d.wires[s.which]; const I = Math.abs(c.cur('wA')); const P = I * I * wireR({ ...w, L: d.L }, s.T);
+      if (I > w.rating) c.event(`overload-${d.id}`, `The wire is carrying ${I.toFixed(2)} A and is getting hot: its resistance is rising and the current with it. Use more of the rheostat.`, {});
+      return { ...s, T: heatWire({ d: w.d, L: d.L, h: w.h, eps: w.eps, rhoM: w.rhoM, cp: w.cp }, P, s.T, c.dt) };
+    },
+  },
+
+  /**
    * A junction diode in a holder with two clips (it can be turned round). The junction is Shockley's with a breakdown; beside it the resistance of the bulk of the crystal, and a leakage
    * across it. What it dissipates warms it, and warmth changes its saturation current (a forward drop that falls about 2 mV a kelvin); more than it is made for, for long enough, fails it.
    */

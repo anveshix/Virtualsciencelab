@@ -316,9 +316,8 @@ function CoilView({ d }) {
   );
 }
 
-function BridgeView({ d, useStore }) {
-  const jock = useRef(); const h = d.span / 2; const BW = d.span + 0.46;
-  const board = useCanvas(2432, 96, (g, wd, ht) => {
+/** The metre scale on the board of a wire (a metre bridge's or a potentiometer's): millimetre ticks, the numbers every 5 cm, the zero where the board has it. */
+const scaleDrawer = (d, BW) => (g, wd, ht) => {
     g.fillStyle = '#d9c9a4'; g.fillRect(0, 0, wd, ht); g.fillStyle = '#1a1a1a'; g.strokeStyle = '#1a1a1a'; g.textAlign = 'center'; g.font = 'bold 22px system-ui, sans-serif';
     const px = (cm) => wd / 2 + ((cm - (50 + (d.scaleZero ?? 0))) / 100) * d.span * (wd / BW);
     for (let mm = 0; mm <= 1000; mm += 1) {
@@ -327,7 +326,11 @@ function BridgeView({ d, useStore }) {
       if (mm % 50 === 0) g.fillText(String(mm / 10), x, 62);
     }
     g.font = '16px system-ui, sans-serif'; g.fillText('cm', px(50), 88);
-  }, [d.span, d.scaleZero]);
+  };
+
+function BridgeView({ d, useStore }) {
+  const jock = useRef(); const h = d.span / 2; const BW = d.span + 0.46;
+  const board = useCanvas(2432, 96, scaleDrawer(d, BW), [d.span, d.scaleZero]);
   const hot = useRef();
   useFrame(() => {
     const ps = useStore.getState().p[d.id];
@@ -357,7 +360,40 @@ function BridgeView({ d, useStore }) {
   );
 }
 
-const VIEWS = { eliminator: EliminatorView, plugkey: PlugKeyView, rheostat: RheostatView, ammeter: MeterView, voltmeter: MeterView, specimen: SpecimenView, cell: CellView, resbox: ResBoxView, decbox: DecBoxView, shuntwire: ShuntBoardView, diode: DiodeView, coil: CoilView, galvo: MeterView, bridge: BridgeView };
+function PotWireView({ d, useStore }) {
+  const jock = useRef(); const wire = useRef(); const mat = useRef(); const h = d.span / 2; const BW = d.span + 0.46;
+  const board = useCanvas(2432, 96, scaleDrawer(d, BW), [d.span, d.scaleZero]);
+  useFrame(() => {
+    const ps = useStore.getState().p[d.id]; const w = d.wires[ps.which];
+    if (jock.current) { const tx = -h + ps.x * d.span; jock.current.position.x += (tx - jock.current.position.x) * 0.6; const ty = ps.down ? 0 : 0.11; jock.current.position.y += (ty - jock.current.position.y) * 0.4; }
+    if (wire.current) { const k = w.d / d.wires[Object.keys(d.wires)[0]].d; wire.current.scale.set(k, 1, k); }
+    if (mat.current) { mat.current.color.set(w.colour); mat.current.emissiveIntensity = Math.min(1, Math.max(0, (ps.T - 250) / 500)) * 1.6; }
+  });
+  const copper = <meshStandardMaterial color="#b87333" metalness={0.85} roughness={0.35} />;
+  return (
+    <group>
+      <mesh position={[0, 0.03, 0.0]}><boxGeometry args={[BW, 0.06, 0.82]} /><meshStandardMaterial color="#6b4a2b" roughness={0.75} /></mesh>
+      <mesh position={[0, 0.0615, 0.25]} rotation-x={-Math.PI / 2}><planeGeometry args={[BW, 0.095]} /><meshBasicMaterial map={board} toneMapped={false} /></mesh>
+      {[-1, 1].map((sd) => (
+        <group key={sd}>
+          <mesh position={[sd * (h + 0.04), 0.075, -0.0]}>{copper}<boxGeometry args={[0.16, 0.03, 0.26]} /></mesh>
+          <mesh position={[sd * (h + 0.1), 0.075, -0.12]}>{copper}<boxGeometry args={[0.1, 0.03, 0.1]} /></mesh>
+          <mesh position={[sd * h, 0.09, 0.11]}><boxGeometry args={[0.07, 0.07, 0.07]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.3} /></mesh>
+        </group>
+      ))}
+      <mesh position={[0, 0.1, 0.11]} rotation-z={Math.PI / 2} ref={wire}>
+        <cylinderGeometry args={[0.011, 0.011, d.span, 12]} /><meshStandardMaterial ref={mat} color="#c58a5a" metalness={0.85} roughness={0.35} emissive="#ff3b00" emissiveIntensity={0} />
+      </mesh>
+      <group ref={jock} position={[0, 0.11, 0.11]}>
+        <mesh position={[0, 0.16, 0]}><boxGeometry args={[0.07, 0.22, 0.05]} /><meshStandardMaterial color="#111827" roughness={0.5} /></mesh>
+        <mesh position={[0, 0.05, 0]} rotation-z={Math.PI}><coneGeometry args={[0.02, 0.07, 4]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.25} /></mesh>
+        <mesh position={[0, 0.3, 0]}><sphereGeometry args={[0.03, 10, 8]} /><meshStandardMaterial color={BRASS} metalness={0.8} roughness={0.3} /></mesh>
+      </group>
+    </group>
+  );
+}
+
+const VIEWS = { eliminator: EliminatorView, plugkey: PlugKeyView, rheostat: RheostatView, ammeter: MeterView, voltmeter: MeterView, specimen: SpecimenView, cell: CellView, resbox: ResBoxView, decbox: DecBoxView, shuntwire: ShuntBoardView, diode: DiodeView, coil: CoilView, galvo: MeterView, bridge: BridgeView, potwire: PotWireView };
 
 /* ── The leads ───────────────────────────────────────────────────────────────────────────────── */
 

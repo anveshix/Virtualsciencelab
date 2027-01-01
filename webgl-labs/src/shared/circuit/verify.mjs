@@ -237,6 +237,36 @@ const ACROSS = [['vm.+', 'w.A'], ['vm.-', 'w.B']];
   ok.push('a lead with a break in its copper (`broken: true`) looks like any other and passes nothing: each of the five leads of a loop, broken in turn, stops the current; a lead without the flag is unchanged');
 }
 
+/* ── 9c · A potentiometer wire: the drop is proportional to the length; the jockey; scars belong to their wire ────────────────────────────────────────────── */
+{
+  const wires = {
+    a: { rho: 4.9e-7, alpha: 1e-5, d: 0.6e-3, h: 10, rhoM: 8900, cp: 390, rating: 0.9 },
+    b: { rho: 4.9e-7, alpha: 1e-5, d: 0.9e-3, h: 10, rhoM: 8900, cp: 390, rating: 1.7 },
+  };
+  const defs = [
+    { id: 'c', kind: 'cell', name: 'Cell', at: [-1, 0], e: 3, r: 0.5, Q: 1e9 }, { id: 'k', kind: 'plugkey', name: 'Key', at: [0, 0] },
+    { id: 'pw', kind: 'potwire', name: 'Wire', at: [0, 1], span: 1.2, L: 1, endA: 0.05, endB: 0.03, contact: 0.15, uneven: 0, scaleZero: 0, wires },
+    { id: 'vm', kind: 'voltmeter', name: 'Voltmeter', at: [2, 0], ranges: [{ fs: 3, div: 30 }], rPerV: 1e5, zero: 0, gain: 1 },
+  ];
+  const B = createCircuitBench({ code: 'pw', seed: 3, register: false, defs }); const S = () => B.useStore.getState();
+  hook(B, [['c.+', 'k.1'], ['k.2', 'pw.A'], ['pw.B', 'c.-'], ['vm.+', 'pw.A'], ['vm.-', 'pw.J']]); S().setPart('k', { closed: true });
+  const drop = () => Math.abs(S().sol.node['pw.A'] - S().sol.node['pw.J']);
+  const sweep = () => { const pts = []; for (const x of [0.1, 0.3, 0.5, 0.7, 0.9]) { S().setPart('pw', { x, down: true }); S().advance(0.1); pts.push([x, drop()]); } return pts; };
+  assert.ok(drop() < 1e-3, 'the jockey lifted: the voltmeter has nothing to read');
+  const pts = sweep(); const I = Math.abs(S().sol.cur['pw:wA']); const R = wireR({ ...wires.a, L: 1 }, S().p.pw.T);
+  const slope = (pts.at(-1)[1] - pts[0][1]) / (pts.at(-1)[0] - pts[0][0]);
+  rel(slope, I * R, 6e-3, 'the p.d. from the end terminal to the jockey rises by I·R for the whole wire (to within the wire’s own slight unevenness)'); near(pts[0][1] - slope * 0.1, I * 0.05, 5e-3, 'and starts from I × the end clamp, not from zero');
+  for (const [x, v] of pts) near(v, I * 0.05 + slope * x, 5e-3, `a straight line: ${x}`);
+  const g1 = S().sol.cur['pw:wA'];
+  S().setPart('pw', { which: 'b', x: 0.5, down: true }); S().advance(0.1); const Ib = Math.abs(S().sol.cur['pw:wA']); const kb = (drop() - Ib * 0.05) / 0.5;
+  rel(kb / Ib, wireR({ ...wires.b, L: 1 }, S().p.pw.T), 8e-3, 'a thicker wire: V/l per amp is its own ρ/A'); assert.ok(g1 > 0);
+  const base = (() => { S().setPart('pw', { which: 'b', x: 0.8 }); S().advance(0.1); return drop(); })();
+  S().setPart('pw', { scars: [{ x: 0.5, k: 0.005, w: 'a' }] }); S().advance(0.1); near(drop(), base, 1e-5, 'a scar on wire a means nothing to wire b');
+  S().setPart('pw', { scars: [{ x: 0.5, k: 0.005, w: 'b' }] }); S().advance(0.1); assert.ok(drop() > base * 1.0005, 'a scar on this wire adds a step to its resistance');
+  for (let i = 0; i < 40; i += 1) S().advance(10); assert.ok(S().p.pw.T > 26, 'and a wire with current in it warms');
+  ok.push('a potentiometer wire: with the jockey lifted the voltmeter reads nothing; pressed, the p.d. from the end terminal rises in a straight line, I·R per metre, from I × the end clamp; a thicker wire has its own ρ/A; a scar belongs to the wire it was made on and adds a step to that wire only; the wire warms with its current');
+}
+
 /* ── 10 · The bench is a machine, and a fresh bench is fresh ──────────────────────────────────────────────────────────────────────────── */
 {
   const b = bench({ fresh: () => ({ rows: [] }), keep: ['rows'] }); const S = () => b.useStore.getState();

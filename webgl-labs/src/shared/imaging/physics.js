@@ -78,10 +78,10 @@ export function natureOf(img, u, f) {
  * Two lenses on one axis, A then B, in a holder: `gap` cm between the facing faces on the axis (0: touching), B's axis `dy` cm off A's (lenses that do not share
  * an axis). The holder's reference plane x = 0 is the middle of the whole length. Returns what `imagesOf` takes, for light of wavelength nm.
  */
-export function pairAt(A, B, { gap = 0, dy = 0, nm = 589, y = 0 } = {}) {
+export function pairAt(A, B, { gap = 0, dy = 0, nm = 589, y = 0, stop } = {}) {
   const len = A.t + gap + B.t;
   const la = glassAt(A, -len / 2 + A.t / 2, y, nm); const lb = glassAt(B, len / 2 - B.t / 2, y + dy, nm);
-  return { seq: [...la.pass(1), ...lb.pass(1)], reach: -len / 2, h0: y, semi: A.ap, dir: 1, xE: 0, len };
+  return { seq: [...la.pass(1), ...lb.pass(1)], reach: -len / 2, h0: y, semi: stop ?? A.ap, dir: 1, xE: 0, len };
 }
 export const powerD = (fCm) => 100 / fCm;
 /** The textbook value for two thin lenses a distance d apart: 1/F = 1/f1 + 1/f2 − d/(f1 f2). Used only to check the tracer and to state the truth. */

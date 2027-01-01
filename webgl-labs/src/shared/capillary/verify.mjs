@@ -1,11 +1,13 @@
 /** The capillary kit: Jurin's law, wetting, grease, mercury, detergent and the microscope routine. */
 import { verifier } from '../station/verifyKit.mjs';
 import { createCapillary } from './createCapillary.js';
-import { CMC, detergentT, riseCm, tensionFrom, waterT } from './physics.js';
+import { CMC, detergentT, riseCm, tensionFrom, waterRho, waterT } from './physics.js';
 
 const v = verifier('shared/capillary');
 const clean = { temp: 20, conc: 0, tubeState: 'clean', wetted: true };
 v.close(waterT(20) * 1000, 72.7, 0.2, 'water at 20 °C: 72.7 mN/m');
+v.close(waterRho(20), 998.21, 0.02, 'and 998.21 kg/m³');
+v.close((waterRho(19.5) / waterRho(20.5) - 1) * 1e4, 2.07, 0.02, 'expanding 2.07 × 10⁻⁴ per kelvin');
 v.close(riseCm('water', clean, 0.035) * 0.035, 0.148, 0.002, 'r × h ≈ 2T/ρg = 0.148 cm² for water (4.2 cm in a 0.035 cm bore)');
 v.close(tensionFrom('water', 20, 0.05, riseCm('water', clean, 0.05)), waterT(20), 1e-9, 'the student’s formula with the meniscus correction inverts the rise exactly');
 v.check(riseCm('water', { ...clean, tubeState: 'greasy' }, 0.035) < riseCm('water', clean, 0.035) * 0.65, 'a greasy tube lowers the rise');

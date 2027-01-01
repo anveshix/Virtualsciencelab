@@ -1,7 +1,7 @@
 /** Capillarity. Pure. SI inside; tube radii and heights exposed in cm. */
 export const G = 9.81;
 export const waterT = (t) => 0.07564 - 0.0001391 * t - 3e-7 * t * t;                                   // N/m
-export const waterRho = (t) => 999.84 + 0.0679 * t - 0.0091 * t * t + 1.0e-4 * t ** 3;                  // kg/m³
+export const waterRho = (t) => 999.97495 * (1 - ((t - 3.983035) ** 2 * (t + 301.797)) / (522528.9 * (t + 69.34881)));   // kg/m³, Tanaka et al. 2001
 
 /** Surface tension of detergent solution (Szyszkowski up to the critical micelle concentration, then flat). */
 export const CMC = 0.15; const A = 0.01; const T_SAT = 0.031;

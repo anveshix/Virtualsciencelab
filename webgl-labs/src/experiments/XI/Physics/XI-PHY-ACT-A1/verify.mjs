@@ -1,0 +1,31 @@
+/** XI-PHY-ACT-A1 — a paper scale. */
+import { verifier } from '../../../../shared/station/verifyKit.mjs';
+import { usePaper } from './engine/usePaper.js';
+import { worstMark } from './engine/paper.js';
+
+const v = verifier('XI-PHY-ACT-A1');
+const get = () => usePaper.getState();
+const L = () => get().hidden.lengths[get().object];
+get().reset(); get().clearNotebook(); get().record();
+v.check(get().rows.length === 0 && get().message.key === 'unruled', 'a blank strip measures nothing');
+get().ruleScale();
+v.check(get().marks.length === 76 && get().marks[0] === 0, 'a 0.2 cm scale on 15 cm has 75 divisions from its zero');
+v.check(worstMark(get()) <= 0.04, `a sharp point keeps every mark close (${worstMark(get())} cm)`);
+get().check(); get().record(); get().record(); get().record();
+const row = get().rows.at(-1);
+v.check(Math.abs(row.reading - L()) <= 0.1 + 0.03, `a careful reading lies within half a division of the truth (${row.reading} vs ${L()})`);
+v.close(row.maxError, 0.1, 1e-9, 'maximum error is half the least count');
+v.check(get().analysis.groups[0].n === 3 && !get().analysis.flags.some((f) => /blunt|edge|flat|side|metre/.test(f)), 'a careful run is not faulted');
+get().setLc('lc10'); get().ruleScale(); get().check(); get().record();
+v.check(get().rows.at(-1).pct > row.pct * 4, 'a coarser scale has a much larger percentage error');
+get().setLc('lc01'); get().setPoint('blunt'); get().ruleScale();
+v.check(worstMark(get()) > 0.05, `a blunt point scatters the marks (${worstMark(get())} cm on a 0.1 cm scale)`);
+get().record();
+v.check(get().analysis.flags.some((f) => /blunt/.test(f)), 'and is named');
+get().setPoint('sharp'); get().setLc('lc02'); get().ruleScale(); get().setStart('edge'); get().record();
+v.check(get().rows.at(-1).reading < L() - 0.15, 'butting the object to the paper edge reads short');
+get().setStart('zero'); get().setFlat('curled'); get().record();
+v.check(get().rows.at(-1).reading > L() + 0.1, 'a curled strip reads long');
+get().setFlat('flat'); get().setObject('spoon'); get().setEye('right'); get().record();
+v.check(get().rows.at(-1).object === 'Spoon' && get().analysis.flags.some((f) => /side/.test(f)), 'parallax is named');
+v.done();

@@ -2,12 +2,14 @@
 import { Euler, Vector3 } from 'three';
 import { verifier } from './verifyKit.mjs';
 import { createStation, parallaxOf, stationStatus } from './createStation.js';
-import { UPRIGHT } from './orient.js';
+import { DOWNWARD, UPRIGHT } from './orient.js';
 
 const v = verifier('shared/station');
 const turn = (x, y, z) => new Vector3(x, y, z).applyEuler(new Euler(...UPRIGHT, 'XYZ'));
 v.check(turn(1, 0, 0).distanceTo(new Vector3(0, 1, 0)) < 1e-9, 'an upright part’s length points up');
 v.check(turn(0, 1, 0).distanceTo(new Vector3(0, 0, 1)) < 1e-9, 'and its printed face looks at the viewer');
+const hang = (x, y, z) => new Vector3(x, y, z).applyEuler(new Euler(...DOWNWARD, 'XYZ'));
+v.check(hang(1, 0, 0).distanceTo(new Vector3(0, -1, 0)) < 1e-9 && hang(0, 1, 0).distanceTo(new Vector3(0, 0, 1)) < 1e-9, 'a hanging scale points down and faces the viewer');
 
 const { useStore } = createStation({
   code: 'TEST', hidden: (rnd) => ({ x: rnd() }), fresh: () => ({ y: 0 }),

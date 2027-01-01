@@ -65,6 +65,59 @@ function EliminatorView({ d, useStore }) {
   );
 }
 
+function AcSourceView({ d, useStore }) {
+  const k = useStore((s) => s.p[d.id].k); const fk = useStore((s) => s.p[d.id].fk); const blown = useStore((s) => s.p[d.id].blown); const live = useStore((s) => s.sol.src > 1e-6);
+  const label = useCanvas(512, 128, (g, w, h) => {
+    g.fillStyle = '#10151f'; g.fillRect(0, 0, w, h); g.fillStyle = '#e5e7eb'; g.textAlign = 'center'; g.font = 'bold 26px system-ui, sans-serif'; g.fillText('LOW-VOLTAGE AC SUPPLY', w / 2, 36);
+    g.font = '19px system-ui, sans-serif'; g.fillStyle = '#9ca3af'; g.fillText(`${d.volts.join(' · ')} V rms`, w / 2, 70); g.fillText(`${d.freqs.join(' · ')} Hz   (first: mains)`, w / 2, 96);
+    g.fillStyle = '#e5e7eb'; g.fillText('~', w / 2 - 110, 120); g.fillText('~', w / 2 + 110, 120);
+  }, [d.volts.join(), d.freqs.join()]);
+  return (
+    <group scale={0.8}>
+      <mesh position={[0, 0.14, 0]}><boxGeometry args={[1.0, 0.28, 0.62]} /><meshStandardMaterial color="#27384a" roughness={0.6} metalness={0.2} /></mesh>
+      <mesh position={[0, 0.2, 0.311]}><planeGeometry args={[0.78, 0.2]} /><meshBasicMaterial map={label} toneMapped={false} /></mesh>
+      {[[-0.3, k, d.volts.length], [0.3, fk, d.freqs.length]].map(([x, pos, count]) => (
+        <group key={x} position={[x, 0.285, -0.04]} rotation-y={(pos - (count - 1) / 2) * (count > 5 ? 0.6 : 0.9)}>
+          <mesh><cylinderGeometry args={[0.07, 0.08, 0.05, 28]} /><meshStandardMaterial color="#111827" roughness={0.4} /></mesh>
+          <mesh position={[0, 0.03, 0.04]}><boxGeometry args={[0.012, 0.012, 0.075]} /><meshBasicMaterial color="#fbbf24" /></mesh>
+        </group>
+      ))}
+      <mesh position={[0, 0.29, -0.14]}><sphereGeometry args={[0.02, 12, 10]} /><meshBasicMaterial color={blown ? '#ef4444' : live ? '#4ade80' : '#14532d'} toneMapped={false} /></mesh>
+    </group>
+  );
+}
+
+function InductorView({ d, useStore }) {
+  const which = useStore((s) => s.p[d.id].which); const core = useStore((s) => s.p[d.id].core); const coil = d.coils[which];
+  const wind = useCanvas(256, 32, (g, w, h) => { g.fillStyle = coil.colour ?? '#b86a3a'; g.fillRect(0, 0, w, h); g.fillStyle = '#2a1d16'; for (let x = 0; x < w; x += 4 + (coil.N < 600 ? 3 : coil.N > 1200 ? -1 : 0)) g.fillRect(x, 0, 2.2, h); }, [which]);
+  const tag = useCanvas(256, 96, (g, w, h) => { g.fillStyle = '#e5e7eb'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.textAlign = 'center'; g.font = 'bold 40px system-ui, sans-serif'; g.fillText(`${coil.N} turns`, w / 2, 44); g.font = '26px system-ui, sans-serif'; g.fillText(coil.name, w / 2, 80); }, [which]);
+  const lams = useCanvas(256, 64, (g, w, h) => { g.fillStyle = '#8b939e'; g.fillRect(0, 0, w, h); g.fillStyle = '#3d434b'; for (let x = 0; x < w; x += 6) g.fillRect(x, 0, 1.4, h); });
+  const slide = useRef(); const hot = useRef(); const Ro = 0.075 + 0.04 * Math.min(1, coil.N / 1600);
+  useFrame(() => {
+    const ps = useStore.getState().p[d.id];
+    if (slide.current) slide.current.position.x += ((-0.64 + 0.64 * ps.x) - slide.current.position.x) * 0.35;
+    if (hot.current) hot.current.emissiveIntensity = Math.min(0.9, Math.max(0, (ps.T[ps.which] - 55) / 140));
+  });
+  return (
+    <group>
+      <mesh position={[0, 0.03, 0]}><boxGeometry args={[0.86, 0.06, 0.4]} /><meshStandardMaterial color="#6b4a2b" roughness={0.75} /></mesh>
+      <group position={[0, 0.06 + Ro + 0.012, -0.02]}>
+        <mesh rotation-z={Math.PI / 2}><cylinderGeometry args={[0.058, 0.058, 0.44, 24, 1, true]} /><meshStandardMaterial color="#26262c" roughness={0.6} side={2} /></mesh>
+        <mesh rotation-z={Math.PI / 2}><cylinderGeometry args={[Ro, Ro, 0.34, 36, 1, true]} /><meshStandardMaterial ref={hot} map={wind} roughness={0.5} emissive="#ff4d12" emissiveIntensity={0} /></mesh>
+        {[-0.17, 0.17].map((x) => <mesh key={x} position={[x, 0, 0]} rotation-y={Math.PI / 2}><ringGeometry args={[0.058, Ro, 36]} /><meshStandardMaterial color={coil.colour ?? '#b86a3a'} roughness={0.5} side={2} /></mesh>)}
+        {[-0.2, 0.2].map((x) => <mesh key={`f${x}`} position={[x, 0, 0]} rotation-y={Math.PI / 2}><ringGeometry args={[0.058, Ro + 0.022, 36]} /><meshStandardMaterial color="#3b3b44" roughness={0.6} side={2} /></mesh>)}
+        <group ref={slide} position={[-0.64 + 0.64 * (d.x0 ?? 0), 0, 0]} visible={core !== 'air'}>
+          {core === 'rod'
+            ? <mesh rotation-z={Math.PI / 2}><cylinderGeometry args={[0.046, 0.046, 0.74, 24]} /><meshStandardMaterial color="#aab2bd" metalness={0.85} roughness={0.32} /></mesh>
+            : <mesh><boxGeometry args={[0.74, 0.07, 0.07]} /><meshStandardMaterial map={lams} roughness={0.5} metalness={0.6} /></mesh>}
+          <mesh position={[-0.385, 0, 0]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.03, 0.03, 0.03, 16]} /><meshStandardMaterial color="#111827" roughness={0.5} /></mesh>
+        </group>
+      </group>
+      <mesh position={[0, 0.062, 0.165]} rotation-x={-Math.PI / 2}><planeGeometry args={[0.3, 0.11]} /><meshBasicMaterial map={tag} toneMapped={false} /></mesh>
+    </group>
+  );
+}
+
 function PlugKeyView({ d, useStore }) {
   const plug = useRef(); const closed = useStore((s) => s.p[d.id].closed);
   useFrame(() => { if (plug.current) { const y = closed ? 0.12 : 0.27; plug.current.position.y += (y - plug.current.position.y) * 0.3; } });
@@ -393,7 +446,7 @@ function PotWireView({ d, useStore }) {
   );
 }
 
-const VIEWS = { eliminator: EliminatorView, plugkey: PlugKeyView, rheostat: RheostatView, ammeter: MeterView, voltmeter: MeterView, specimen: SpecimenView, cell: CellView, resbox: ResBoxView, decbox: DecBoxView, shuntwire: ShuntBoardView, diode: DiodeView, coil: CoilView, galvo: MeterView, bridge: BridgeView, potwire: PotWireView };
+const VIEWS = { acsource: AcSourceView, inductor: InductorView, miammeter: MeterView, mivoltmeter: MeterView, eliminator: EliminatorView, plugkey: PlugKeyView, rheostat: RheostatView, ammeter: MeterView, voltmeter: MeterView, specimen: SpecimenView, cell: CellView, resbox: ResBoxView, decbox: DecBoxView, shuntwire: ShuntBoardView, diode: DiodeView, coil: CoilView, galvo: MeterView, bridge: BridgeView, potwire: PotWireView };
 
 /* ── The leads ───────────────────────────────────────────────────────────────────────────────── */
 

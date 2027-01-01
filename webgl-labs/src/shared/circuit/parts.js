@@ -8,13 +8,16 @@
  *   terms        the terminals, with the words a student would use for them
  *   posts        where each terminal stands on the part, in the part's own frame (scene units), so the scene and the wiring panel agree (an object, or a function of the definition)
  *   init(d,rng)  the state of a new part
- *   elements(d,s,n)   the circuit elements the part is, now (n(name) is the node of a terminal, or of an internal point whose name starts with ~)
- *   advance(d,s,c)    the part's state a time c.dt later, given the solved circuit: c.cur(tag), c.volt(term), c.rng, c.event(key, text, { trip })
+ *   elements(d,s,n,ω)  the circuit elements the part is, now (n(name) is the node of a terminal, or of an internal point whose name starts with ~); ω is 0 in the direct-current solve
+ *                      and the supply's angular frequency in the alternating one, where a coil or a meter gives its impedance; a source marked `ac` is live only in the second
+ *   omega(d,s)        for an alternating supply: its angular frequency (the bench is solved at it as well)
+ *   advance(d,s,c)    the part's state a time c.dt later, given the solved circuit: c.cur(tag), c.volt(term), c.acCur(tag), c.acDiff(t1,t2), c.omega, c.rng, c.event(key, text, { trip })
  *   dial(d,s)         for the meters: the scale in use { fs, div, lc, unit }
  *   quantity(d,c)     for the meters: what the coil is measuring, signed
  */
 import { gaussian, clamp } from '../numerics.js';
 import { needleStep, moving, STOP_HI, lcOfRange } from './meters.js';
+import { coilAt, warm, AMBIENT } from './inductor.js';
 
 export const LEAD_R = 0.02;            // Ω: one lead, with the clamped ends at both of its posts
 export const OPEN = 1e9;               // Ω: a part that has failed open
@@ -158,6 +161,78 @@ export const KINDS = {
     dial: (d, s) => ({ ...d.ranges[s.range], lc: lcOfRange(d.ranges[s.range]), unit: 'V' }),
     quantity: (d, c) => c.volt('+') - c.volt('-'),
     advance: meterAdvance(8),
+  },
+
+  /**
+   * A moving-iron ammeter with three ranges: it answers to the square of the current, so it reads the rms of an alternating current (and of a direct one, whichever way it runs) on the
+   * same scale. `r` ohms and `Lm` henries in series with the line.
+   */
+  miammeter: {
+    terms: { '+': 'terminal (red)', '-': 'terminal (black)' },
+    posts: { '+': [-0.13, 0.06, 0.15], '-': [0.13, 0.06, 0.15] },
+    init: meterState,
+    elements: (d, s, n, om) => [s.burnt ? Z('R', n('+'), n('-'), OPEN) : { tag: 'R', type: 'Z', a: n('+'), b: n('-'), zr: Math.max(d.ranges[s.range].r, 1e-4), zi: om * (d.ranges[s.range].Lm ?? 0) }],
+    dial: (d, s) => ({ ...d.ranges[s.range], lc: lcOfRange(d.ranges[s.range]), unit: d.unit ?? 'A' }),
+    quantity: (d, c) => Math.hypot(c.cur('R'), c.acCur('R')),
+    advance: meterAdvance(5),
+  },
+
+  /** A moving-iron voltmeter with three ranges and a modest resistance per volt (it is a coil of fine wire, not a moving-coil movement): rms on alternating or direct current. */
+  mivoltmeter: {
+    terms: { '+': 'terminal (red)', '-': 'terminal (black)' },
+    posts: { '+': [-0.13, 0.06, 0.15], '-': [0.13, 0.06, 0.15] },
+    init: meterState,
+    elements: (d, s, n) => [Z('R', n('+'), n('-'), s.burnt ? OPEN : d.rPerV * d.ranges[s.range].fs)],
+    dial: (d, s) => ({ ...d.ranges[s.range], lc: lcOfRange(d.ranges[s.range]), unit: 'V' }),
+    quantity: (d, c) => Math.hypot(c.volt('+') - c.volt('-'), c.acDiff('+', '-')),
+    advance: meterAdvance(8),
+  },
+
+  /**
+   * A low-voltage alternating supply: a transformer (or an amplifier behind an oscillator) with rms taps `volts`, an output resistance `r` and a leakage inductance `Ls` behind
+   * them — so the voltage at the terminals falls when it is loaded — and a choice of frequencies `freqs` (the first is the mains). The frequency it really makes is a little off the
+   * one it says (`ferr`, a hidden error per position). Load it harder than `fuse` amperes and the overload protection cuts out.
+   */
+  acsource: {
+    terms: { 1: 'terminal 1 (alternating)', 2: 'terminal 2 (alternating)' },
+    posts: { 1: [-0.19, 0.25, 0.2], 2: [0.19, 0.25, 0.2] },
+    init: (d, rng) => ({ k: 0, fk: 0, heat: 0, blown: false, ferr: d.freqs.map((_, i) => (i === 0 ? 0.004 : 0.012) * gaussian(rng)) }),
+    omega: (d, s) => (s.blown ? 0 : 2 * Math.PI * d.freqs[s.fk] * (1 + s.ferr[s.fk])),
+    elements: (d, s, n, om) => (s.blown
+      ? [Z('open', n(1), n(2), OPEN)]
+      : [{ tag: 'E', type: 'V', ac: true, a: n('~e'), b: n(2), e: d.volts[s.k] }, { tag: 'r', type: 'Z', a: n('~e'), b: n(1), zr: d.r, zi: om * (d.Ls ?? 0) }]),
+    advance(d, s, c) {
+      if (s.blown) return s;
+      const I = c.acCur('E');
+      const heat = I > d.fuse ? s.heat + ((I / d.fuse) ** 2 - 1) * c.dt : Math.max(0, s.heat - 0.5 * c.dt);
+      if (heat >= 2) { c.event('acfuse', 'The overload protection of the AC supply has cut out: it was asked for more current than it is built to give. Something is wrong in the circuit.', { trip: true }); return { ...s, heat, blown: true }; }
+      return { ...s, heat };
+    },
+  },
+
+  /**
+   * A coil on a bobbin, one of several on the shelf (`coils`: turns, R20, L0, heat capacity Cth and loss to the room hA), with an iron core that can be pushed in to `x` (inductor.js).
+   * On direct current it is its resistance at its temperature; on alternating current it is that plus the iron's loss, and jωL. It warms with the power in it.
+   */
+  inductor: {
+    terms: { A: 'terminal A', B: 'terminal B' },
+    posts: { A: [-0.3, 0.1, 0.16], B: [0.3, 0.1, 0.16] },
+    init: (d, rng) => {
+      const names = Object.keys(d.coils);
+      return { which: d.first ?? names[0], core: 'air', x: 0, T: Object.fromEntries(names.map((k) => [k, AMBIENT])), k: Object.fromEntries(names.map((k) => [k, { R: 1 + 0.025 * gaussian(rng), L: 1 + 0.04 * gaussian(rng) }])), Ipk: 0, f: 0, P: 0, R: 0, L: 0, Rloss: 0 };
+    },
+    elements(d, s, n, om) {
+      const f = om / (2 * Math.PI); const { R, L, Rloss } = coilAt(d.coils[s.which], s.k[s.which], s.T[s.which], s.core, s.x, f, s.Ipk);
+      return [{ tag: 'Z', type: 'Z', a: n('A'), b: n('B'), zr: Math.max(R + Rloss, 1e-4), zi: om * L }];
+    },
+    advance(d, s, c) {
+      const f = c.omega / (2 * Math.PI); const w = s.which; const coil = d.coils[w];
+      const { R, L, Rloss } = coilAt(coil, s.k[w], s.T[w], s.core, s.x, f, s.Ipk);
+      const Idc = c.cur('Z'); const Iac = c.acCur('Z'); const P = Idc * Idc * R + Iac * Iac * (R + Rloss);
+      const T = {}; for (const [k, cl] of Object.entries(d.coils)) T[k] = warm(s.T[k], k === w ? P : 0, c.dt, cl.Cth, cl.hA);
+      if (T[w] > 70 && s.T[w] <= 70) c.event('hot-coil', `The winding of the ${coil.name} is at ${T[w].toFixed(0)} °C: too hot to hold, and its resistance has risen ${((T[w] - 25) * 0.39).toFixed(0)} %. Switch off and let it cool.`, {});
+      return { ...s, T, P, R, L, Rloss, f, Ipk: s.Ipk + (Math.SQRT2 * Iac - s.Ipk) * Math.min(1, c.dt / 0.2) };
+    },
   },
 
   /** A dry cell: an EMF behind an internal resistance; heavy drain runs it down (the polarisation of a Leclanché cell). */

@@ -30,7 +30,8 @@ export function dmmStep(s, dt, api, at) {
   return { since, clock: clock - SAMPLE, noise, shown: same(shown, s.shown) ? s.shown : shown };
 }
 
-export function dmmActions(api, at) {
+/** `lag`: when the probes touch, the display stays as it was until the next sample, as on a real meter: a reading that is over in less than a sample is never seen. */
+export function dmmActions(api, at, { lag = false } = {}) {
   const { get, fsm, act, say } = api;
   /** Re-read the meter after a change; if the change put the meter's current path across a supply, the fuse goes. */
   const commit = (patch = {}) => {
@@ -45,7 +46,7 @@ export function dmmActions(api, at) {
     setFunc: (func) => { commit({ func, range: topRange(func) }); },
     setRange: (range) => { commit({ range }); },
     setJack: (jack) => { commit({ jack }); },
-    touch: () => { if (fsm.probes.send('TOUCH')) commit({ since: 0, clock: 0 }); else act(); },
+    touch: () => { if (fsm.probes.send('TOUCH')) { if (lag) act({ since: 0, clock: 0 }); else commit({ since: 0, clock: 0 }); } else act(); },
     lift: () => { if (fsm.probes.send('LIFT')) commit({ since: 0 }); else act(); },
     replaceFuse: () => { if (fsm.fuse.send('REPLACE')) { commit(); say('fuse', 'ok', 'A new fuse is in', 'The current ranges work again.'); } else act(); },
     /** Re-read the meter after a change of the lab's own (the test point, the way it is connected). */

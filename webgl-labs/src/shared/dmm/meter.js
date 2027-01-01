@@ -83,6 +83,16 @@ function pathCurrent(test, connection, shunt) {
   return 0;
 }
 
+/** The voltage across a capacitor t seconds after the meter began to drive it, in the meter's polarity: the resistance ranges drive 0.45 V through the range's own resistor, the diode range 1 mA. */
+export function capVoltage(func, range, test) {
+  const r = rangeOf(func, range); const vc0 = test.vc0 ?? 0;
+  if (!r || !['ohm', 'cont', 'diode'].includes(func)) return vc0;
+  const G = 1 / test.rleak + (test.rp ? 1 / test.rp : 0); const Rp = 1 / G;
+  if (func === 'diode') { const tau = Rp * test.C; return Math.min(E_DIODE, I_DIODE * Rp * (1 - Math.exp(-test.t / tau)) + vc0 * Math.exp(-test.t / tau)); }
+  const lowR = func === 'cont' ? 100 : r.fs / 2; const Vf = (E_OHM * Rp) / (lowR + Rp); const tau = test.C * ((lowR * Rp) / (lowR + Rp));
+  return Vf + (vc0 - Vf) * Math.exp(-test.t / tau);
+}
+
 const blank = (func) => ({ func, text: '', counts: 0, overload: false, beep: false, amps: 0, blow: false, unit: '', value: 0, off: false, live: false, breaks: false, open: false });
 
 /**
@@ -135,10 +145,7 @@ export function measure(m, test, connection = 'parallel') {
       return put(Math.min(E_DIODE, junctionV(d, I_DIODE)));                                           // 1 mA through the junction: what it drops
     }
     if (kind === 'res' || kind === 'wire') { const R = test.R + lead; const Rx = test.rp ? 1 / (1 / R + 1 / test.rp) : R; return put(Math.min(E_DIODE, I_DIODE * Rx)); }
-    if (kind === 'cap') {
-      const G = 1 / test.rleak + (test.rp ? 1 / test.rp : 0); const Rp = 1 / G; const tau = Rp * test.C;
-      return put(Math.min(E_DIODE, I_DIODE * Rp * (1 - Math.exp(-test.t / tau)) + (test.vc0 ?? 0) * Math.exp(-test.t / tau)));
-    }
+    if (kind === 'cap') return put(capVoltage('diode', 0, test));
     if (kind === 'source' || kind === 'loop') { out.live = true; return over(); }
     return over();
   }
@@ -151,8 +158,7 @@ export function measure(m, test, connection = 'parallel') {
     for (let k = 0; k < 70; k += 1) { const V = (lo + hi) / 2; if (deviceI(test.dev, V, test.polarity) > (E_OHM - V) / lowR) hi = V; else lo = V; }
     const Vx = (lo + hi) / 2; Rd = E_OHM - Vx > 1e-12 ? (lowR * Vx) / (E_OHM - Vx) : Infinity;
   } else if (kind === 'cap') {
-    const G = 1 / test.rleak + (test.rp ? 1 / test.rp : 0); const Rp = 1 / G; const Vf = (E_OHM * Rp) / (lowR + Rp); const tau = test.C * ((lowR * Rp) / (lowR + Rp));
-    const Vx = Vf + ((test.vc0 ?? 0) - Vf) * Math.exp(-test.t / tau);
+    const Vx = capVoltage(func, m.range, test);
     Rd = E_OHM - Vx > 1e-12 ? Math.max(0, (lowR * Vx) / (E_OHM - Vx)) : Infinity;
   } else if (kind === 'source' || kind === 'loop') { out.live = true; return over(); }                 // a live circuit across the probes: the reading is meaningless
   else return over();

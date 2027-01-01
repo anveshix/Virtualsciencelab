@@ -43,7 +43,7 @@ export function ScaleLens({ value, major = 1, minor = 0.1, span = 5, unit = '', 
 
 /** A round dial: spring balance, protractor, pressure gauge. Angles are measured from straight up, clockwise. */
 export function DialLens({ value, min = 0, max, major, minor, unit = '', title, probe = 'dial-lens', sweep = 270, digits = 0 }) {
-  const cx = 160; const cy = 165; const R = 140;
+  const full = sweep >= 300; const cx = 160; const cy = full ? 150 : 165; const R = full ? 132 : 140; const H = full ? 300 : 240;     // a full circle needs the room below
   const angle = (v) => ((-sweep / 2 + ((v - min) / (max - min)) * sweep) * Math.PI) / 180;
   const pt = (v, r) => [cx + r * Math.sin(angle(v)), cy - r * Math.cos(angle(v))];
   const ticks = [];
@@ -58,7 +58,7 @@ export function DialLens({ value, min = 0, max, major, minor, unit = '', title, 
   return (
     <div className={`${GLASS} mb-3 p-3`}>
       {title ? <div className={HEAD}>{title}</div> : null}
-      <svg viewBox="0 0 320 240" className="mx-auto w-4/5 rounded-xl border border-white/5 bg-black/30" role="img" aria-label={title ?? 'Dial'} data-probe={probe} data-cx={cx} data-cy={cy}>
+      <svg viewBox={`0 0 320 ${H}`} className={`mx-auto ${full ? 'w-3/5' : 'w-4/5'} rounded-xl border border-white/5 bg-black/30`} role="img" aria-label={title ?? 'Dial'} data-probe={probe} data-cx={cx} data-cy={cy}>
         <desc>{`Needle at ${value.toFixed(3)} ${unit}`}</desc>
         {ticks}
         <line x1={cx} y1={cy} x2={nx} y2={ny} stroke={ACC} strokeWidth={2.5} />

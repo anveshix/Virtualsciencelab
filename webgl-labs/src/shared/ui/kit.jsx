@@ -11,6 +11,7 @@
  * those, never by scraping text: a label like "Recovery" also appears in a
  * status sentence and a table header, and a regex takes whichever comes first.
  */
+import { pickOption } from './pickOption.js';
 import { memo, useMemo } from 'react';
 import { motion } from 'framer-motion';
 
@@ -76,7 +77,7 @@ function groupOptions(options) {
 export function Select({ options, value, onChange, disabled }) {
   return (
     <select
-      data-kind="select" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}
+      data-kind="select" value={value} disabled={disabled} onChange={(e) => onChange(pickOption(options, e.target.value))}
       className={`w-full appearance-none rounded-xl border border-white/10 bg-slate-900/70 px-3 py-2 text-sm text-slate-100
                   outline-none transition focus:border-sky-400/60 focus:ring-2 focus:ring-sky-400/20 ${disabled ? 'opacity-40' : ''}`}
     >

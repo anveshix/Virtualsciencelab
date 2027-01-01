@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { Studio } from '../../../../../shared/three/Studio.jsx';
 import { Box, Cyl, Rope, Rule, WeightStack } from '../../../../../shared/station/bench3d.jsx';
 import { useBeam } from '../engine/useBeam.js';
+import { UPRIGHT } from '../../../../../shared/station/orient.js';
 
 const SEGS = 40; const Y = 1.05; const LEN = 1.6; const X0 = -0.8;       // 1.6 world units = 100 cm of scale
 const u = (cm) => (cm / 100) * LEN;
@@ -56,7 +57,7 @@ export function BeamBench() {
       {edge(near, X0)}{edge(far, 0)}
       <group ref={load}><WeightStack count={() => Math.round(useBeam.getState().load / 50)} max={10} r={0.06} disc={0.018} /></group>
       <group ref={ptr}><Box size={[0.012, 0.006, 0.14]} position={[0, 0, 0.02]} colour="#dc2626" /></group>
-      <group ref={ruleG} position={[0, 0, -0.02]}><group position={[0, Y - 0.25, 0.19]} rotation={[Math.PI / 2, 0, -Math.PI / 2]}><Rule length={0.62} units={40} major={10} minor={2} width={0.07} thickness={0.008} /></group></group>
+      <group ref={ruleG} position={[0, 0, -0.02]}><group position={[0, Y - 0.25, 0.19]} rotation={UPRIGHT}><Rule length={0.62} units={40} major={10} minor={2} width={0.07} thickness={0.008} /></group></group>
       <Rope points={() => [[X0 - 0.05, Y + 0.08, 0.09], [X0 - 0.05, Y + 0.16, 0.09]]} radius={0.012} colour="#9aa3b2" />
     </>
   );

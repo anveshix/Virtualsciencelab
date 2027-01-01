@@ -1,4 +1,5 @@
 /** The eight specimens, drawn and shuffled onto the tray for each bench, and what a notebook of identifications comes to. Pure. */
+import { shownValue as valueOf } from '../../../../../shared/dmm/bench.js';
 export const SLOTS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
 export const LABEL = Object.fromEntries(SLOTS.map((s) => [s, s.toUpperCase()]));
 export const KINDS = { resistor: 'a resistor', diode: 'a diode', led: 'an LED', capacitor: 'a capacitor' };
@@ -30,9 +31,7 @@ export function drawSpecimens(rnd) {
   return { specs, body: 4e5 + 8e5 * rnd() };
 }
 
-const factor = { 'Ω': 1, 'kΩ': 1e3, 'MΩ': 1e6, V: 1, mV: 1e-3 };
-/** The display as a number (OL is beyond every range). */
-export const valueOf = (sh) => (sh.overload ? Infinity : parseFloat(sh.text) * (factor[sh.unit] ?? 1));
+export { valueOf };
 /** Did the reading climb from where it began and end higher, or overload? Needs at least two samples, the first on scale. */
 export function kicked(trace) {
   if (trace.length < 2 || !Number.isFinite(trace[0])) return false;

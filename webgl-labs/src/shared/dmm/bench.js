@@ -13,6 +13,10 @@ const DARK = Object.freeze({ text: '', unit: '', func: 'off', range: 0, beep: fa
 export const dmmHidden = (rnd, g) => ({ cal: drawCal(rnd, g) });
 export const dmmFresh = () => ({ func: 'off', range: 0, jack: 'VΩ', noise: 0, clock: 0, since: 0, shown: DARK, blows: 0 });
 
+/** The display as a number in the base unit (OL is beyond every range). */
+const UNIT = { 'Ω': 1, 'kΩ': 1e3, 'MΩ': 1e6, V: 1, mV: 1e-3, A: 1, mA: 1e-3 };
+export const shownValue = (sh) => (sh.overload ? Infinity : parseFloat(sh.text) * (UNIT[sh.unit] ?? 1));
+
 const viewOf = (out, s) => ({ text: out.text, unit: out.unit, func: s.func, range: s.range, beep: out.beep, overload: out.overload, live: out.live, breaks: out.breaks, off: out.off });
 const same = (a, b) => Object.keys(a).every((k) => a[k] === b[k]);
 

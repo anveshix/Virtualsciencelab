@@ -47,13 +47,19 @@ export function createStation({
 
     const withRows = (rows, extra = {}) => set({ ...extra, rows, analysis: analyse(rows, get()) });
 
+    let freshKeys = [];
     const startState = () => {
       rng = mulberry32(seed);
       const h = hidden(rnd, g);
       for (const m of Object.values(fsm)) m.reset();
-      return { hidden: h, ...fresh(h), ...states(), t: 0 };
+      const bench = fresh(h); freshKeys = Object.keys(bench);
+      return { hidden: h, ...bench, ...states(), t: 0 };
     };
     const first = startState();
+    const actions = extend(api);
+    /* Fields, actions and machine states share one store: a name used twice silently replaces one with another (after a reset, if not before). */
+    const clash = [...Object.keys(fsm).filter((k) => freshKeys.includes(k) || k in actions), ...Object.keys(actions).filter((k) => freshKeys.includes(k))];
+    if (clash.length) throw new Error(`[${code}] used twice in the store: ${[...new Set(clash)].join(', ')}`);
 
     return {
       speed, eye: 'centre', rows: [], revealed: false, acts: 0, message: null,
@@ -83,7 +89,7 @@ export function createStation({
         const prev = get(); const kept = Object.fromEntries(['rows', 'revealed', 'analysis', 'speed', 'eye', ...keep].map((k) => [k, prev[k]]));
         set({ ...startState(), ...kept, acts: prev.acts + 1, message: null });
       },
-      ...extend(api),
+      ...actions,
     };
   });
   for (const [k, m] of Object.entries(fsm)) m.subscribe((state) => useStore.setState({ [k]: state }));

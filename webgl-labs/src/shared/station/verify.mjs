@@ -28,4 +28,7 @@ v.check(get().rows.length === 1 && get().analysis.n === 1 && get().door === 'ope
 get().reset();
 v.check(get().door === 'shut' && get().y === 0 && get().rows.length === 1 && get().hidden.x === first, 'a fresh bench resets machines and state, keeps the notebook, and redraws the same truths');
 v.check(parallaxOf('left', 2) === -2 && parallaxOf('right', 2) === 2 && parallaxOf('centre', 2) === 0, 'parallax has a side');
+const clashes = (over) => { try { createStation({ code: 'CLASH', fresh: () => ({ mode: 'a' }), read: () => null, ...over }); return ''; } catch (e) { return e.message; } };
+v.check(/used twice.*mode/.test(clashes({ extend: () => ({ mode: () => {} }) })), 'an action named like a field is refused');
+v.check(/used twice.*mode/.test(clashes({ machines: { mode: { initial: 'a', states: { a: {} } } } })), 'and so is a machine named like a field');
 v.done();

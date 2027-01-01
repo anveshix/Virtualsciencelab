@@ -23,7 +23,7 @@ export function ScaleLens({ value, major = 1, minor = 0.1, span = 5, unit = '', 
       if (big) ticks.push(<text key={`t${key}`} x={100} y={p + 6} fill={INK} fontSize={18} textAnchor="end">{v.toFixed(digits)}</text>);
     } else {
       ticks.push(<line key={key} data-v={v.toFixed(6)} x1={p} x2={p} y1={88} y2={88 - len} stroke={INK} strokeWidth={big ? 2 : 1} />);
-      if (big) ticks.push(<text key={`t${key}`} x={p} y={114} fill={INK} fontSize={22} textAnchor="middle">{v.toFixed(digits)}</text>);
+      if (big && p > 24 && p < 616) ticks.push(<text key={`t${key}`} x={p} y={114} fill={INK} fontSize={22} textAnchor="middle">{v.toFixed(digits)}</text>);
     }
   }
   return (

@@ -50,7 +50,7 @@ export const spec = {
   camera: CFG.camera,
   glow: 'rgba(251,146,60,0.07)',
   status: (s) => stationStatus(s, (t) => {
-    if (t.motion === 'blocked') return { key: 'blocked', tone: 'warn', title: 'The block has reached the pulley', detail: 'Bring it back, and record what you saw before you change anything.' };
+    if (t.motion === 'stopped') return { key: 'blocked', tone: 'warn', title: 'The block has reached the pulley', detail: 'Bring it back, and record what you saw before you change anything.' };
     const m = motionNow(t);
     if (t.motion === 'sliding' || t.lastSlide) { const [tone, title, detail] = LOOKS[m]; return { key: m, tone, title, detail }; }
     if (!t.pan.length) return { key: 'empty', tone: 'info', title: 'Nothing is pulling the block', detail: 'Level the plank, set the pulley so the thread runs flat, wipe off the dust, weigh the block and pan. Then add weights a little at a time and tap.' };
@@ -79,7 +79,7 @@ export const spec = {
       { id: 'r-level', label: 'Spirit level', value: (s) => { const d = bubbleDiv(s); return Math.abs(d) < 0.5 ? 'bubble centred' : `bubble ${Math.abs(d).toFixed(1)} div — the ${d > 0 ? 'pulley' : 'far'} end is low`; } },
       { id: 'r-thread', label: 'Thread', value: (s) => { const a = threadAngle(s) / DEG; return Math.abs(a) < 0.8 ? 'runs level' : a > 0 ? `climbs to the pulley, ${a.toFixed(1)}°` : `falls to the pulley, ${Math.abs(a).toFixed(1)}°`; } },
       { id: 'r-wiped', label: 'Plank', value: (s) => (s.wiped ? 'wiped' : 'dusty') },
-      { id: 'r-motion', label: 'What you see', value: (s) => (s.motion === 'blocked' ? 'at the pulley' : s.motion === 'sliding' || s.lastSlide ? { steady: 'creeping steadily', running: 'speeding up', slowing: 'slowing', rest: 'at rest' }[motionNow(s)] : 'at rest') },
+      { id: 'r-motion', label: 'What you see', value: (s) => (s.motion === 'stopped' ? 'at the pulley' : s.motion === 'sliding' || s.lastSlide ? { steady: 'creeping steadily', running: 'speeding up', slowing: 'slowing', rest: 'at rest' }[motionNow(s)] : 'at rest') },
     ] },
     { type: 'custom', id: 'results', Component: Results },
     { type: 'plot', id: 'fr', title: 'Limiting friction F against normal reaction R', series: (s) => s.analysis.series, xLabel: 'R / N', yLabel: 'F / N' },

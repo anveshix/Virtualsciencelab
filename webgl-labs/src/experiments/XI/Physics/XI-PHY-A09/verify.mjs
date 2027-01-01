@@ -19,7 +19,7 @@ const findLimit = () => {
   for (let grams = 0; grams < 400; grams += 1) {
     add(1); get().advance(0.5); get().tap(); get().advance(0.6);
     if (get().motion === 'sliding') { get().advance(1.5); return panGrams(get()); }
-    if (get().motion === 'blocked') return panGrams(get());
+    if (get().motion === 'stopped') return panGrams(get());
     if (get().pan.length > 60) { const t = panGrams(get()); get().emptyPan(); add(50); add(Math.max(0, t - 50)); get().advance(0.5); }
   }
   return null;
@@ -27,7 +27,7 @@ const findLimit = () => {
 const F0 = findLimit();
 const expect = h.mu * (h.M * 1000) - h.pan * 1000;
 v.check(F0 !== null && Math.abs((F0 - expect / CFG.eta) ) < 12, `with no load the block starts to creep with ${F0} g of weights in the pan, as μk N predicts (≈ ${(expect / CFG.eta).toFixed(0)} g)`);
-v.check(get().motion === 'sliding' || get().motion === 'blocked', 'and it does move');
+v.check(get().motion === 'sliding' || get().motion === 'stopped', 'and it does move');
 
 /* The static threshold is higher than the kinetic one: without a tap the same weight leaves it at rest. */
 get().bringBack(); get().advance(2);

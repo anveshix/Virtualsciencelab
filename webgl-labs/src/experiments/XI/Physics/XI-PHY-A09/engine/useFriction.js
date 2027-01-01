@@ -1,18 +1,9 @@
 import { createStation } from '../../../../../shared/station/createStation.js';
+import { DRAG_MACHINE } from '../../../../../shared/station/drag.js';
 import { CFG, advance, analyse, blockKg, drawHidden, freshBench, panGrams, panKg, readRow } from './friction.js';
 
-const MOTION = {
-  initial: 'rest',
-  states: {
-    rest: { on: { BREAK: 'sliding' } },
-    sliding: { on: { SETTLE: 'rest', HIT: 'blocked' } },
-    blocked: { on: { BRING_BACK: 'rest' } },
-  },
-  on: { BRING_BACK: 'rest' },
-};
-
 export const station = createStation({
-  code: CFG.code, seed: 0x9a09, hidden: drawHidden, fresh: freshBench, analyse, read: readRow, sub: 0.005, machines: { motion: MOTION },
+  code: CFG.code, seed: 0x9a09, hidden: drawHidden, fresh: freshBench, analyse, read: readRow, sub: 0.005, machines: { motion: DRAG_MACHINE },
   step: (s, dt, { fsm }) => { const { patch, event } = advance(s, dt); if (event) fsm.motion.send(event); return patch; },
   extend: ({ set, get, act, say, fsm }) => {
     const moved = { lastSlide: null };

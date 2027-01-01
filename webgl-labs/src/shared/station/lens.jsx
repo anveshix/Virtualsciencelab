@@ -30,6 +30,7 @@ export function ScaleLens({ value, major = 1, minor = 0.1, span = 5, unit = '', 
     <div className={`${GLASS} mb-3 p-3`}>
       {title ? <div className={HEAD}>{title}</div> : null}
       <svg viewBox={vertical ? '0 0 260 260' : '0 0 640 130'} className={`${vertical ? 'mx-auto w-2/3' : 'w-full'} rounded-xl border border-white/5 bg-black/30`} role="img" aria-label={title ?? 'Scale'} data-probe={probe} data-at={mid} data-ppu={ppu.toFixed(6)} data-vertical={vertical ? 'true' : 'false'}>
+        <desc>{`Pointer at ${value.toFixed(3)} ${unit}`}</desc>
         {ticks}
         {vertical ? <path d={`M215 ${mid} L175 ${mid - 10} L175 ${mid + 10} Z`} fill={ACC} /> : <path d={`M${mid} 44 L${mid - 9} 16 L${mid + 9} 16 Z`} fill={ACC} />}
         {vertical ? <line x1={150} x2={180} y1={mid} y2={mid} stroke={ACC} strokeWidth={1.5} /> : <line x1={mid} x2={mid} y1={40} y2={90} stroke={ACC} strokeWidth={1.5} />}
@@ -58,6 +59,7 @@ export function DialLens({ value, min = 0, max, major, minor, unit = '', title, 
     <div className={`${GLASS} mb-3 p-3`}>
       {title ? <div className={HEAD}>{title}</div> : null}
       <svg viewBox="0 0 320 240" className="mx-auto w-4/5 rounded-xl border border-white/5 bg-black/30" role="img" aria-label={title ?? 'Dial'} data-probe={probe} data-cx={cx} data-cy={cy}>
+        <desc>{`Needle at ${value.toFixed(3)} ${unit}`}</desc>
         {ticks}
         <line x1={cx} y1={cy} x2={nx} y2={ny} stroke={ACC} strokeWidth={2.5} />
         <circle data-pointer="tip" cx={nx} cy={ny} r={2.5} fill={ACC} />

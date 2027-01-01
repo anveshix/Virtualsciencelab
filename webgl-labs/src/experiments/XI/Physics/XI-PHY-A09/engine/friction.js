@@ -1,4 +1,5 @@
 /** The block, the plank and the pan. Pure: a state goes in, a state comes out. */
+import { dragForces, dragStep, slideKind } from '../../../../../shared/station/drag.js';
 export const CFG = {
   code: 'XI-PHY-A09', g: 9.81, travel: 0.4, eta: 0.985, slab: 0.1, weights: [50, 20, 10, 5, 2, 1, 0.5],
   camera: { position: [0.2, 2.35, 3.55], fov: 38, target: [0.02, 0.62, 0], min: 1, max: 7 },
@@ -28,32 +29,21 @@ export const muAt = (s) => {
 /** The forces on the block, and what they would give it. */
 export function forces(s) {
   const th = tiltOf(s); const ph = threadAngle(s); const m = blockKg(s); const p = panKg(s);
-  const T = p * CFG.g * CFG.eta * (1 + (s.jerkT > 0 ? s.jerk : 0));
-  const N = m * CFG.g * Math.cos(th) - T * Math.sin(ph);
-  const D = T * Math.cos(ph) + m * CFG.g * Math.sin(th);
-  return { T, N, D, m, p, ph, th, mu: muAt(s) };
+  return { ...dragForces({ m, p, slope: th, phi: ph, eta: CFG.eta, jerk: s.jerkT > 0 ? s.jerk : 0, g: CFG.g }), m, p, ph, th, mu: muAt(s) };
 }
 
 /** One time step. Returns the patch, and the event for the motion machine, if any. */
 export function advance(s, dt) {
   const out = { tapT: Math.max(0, s.tapT - dt), jerkT: Math.max(0, s.jerkT - dt) };
-  if (s.motion === 'blocked') return { patch: out };
-  const f = forces(s);
-  if (s.v <= 0) {
-    const limit = (s.tapT > 0 ? f.mu * 1.004 : f.mu * s.hidden.stick) * f.N;
-    if (f.D > limit) return { patch: { ...out, v: 1e-4, a: 0 }, event: 'BREAK' };
-    return { patch: { ...out, v: 0, a: 0 } };
-  }
-  const a = (f.p * CFG.g * CFG.eta * Math.cos(f.ph) + f.m * CFG.g * Math.sin(f.th) - f.mu * f.N) / (f.m + f.p * CFG.eta * Math.cos(f.ph));
-  let v = s.v + a * dt; let x = s.x + ((s.v + Math.max(v, 0)) / 2) * dt;
-  if (v <= 0) return { patch: { ...out, v: 0, a: 0, x }, event: 'SETTLE' };
-  if (x >= CFG.travel) return { patch: { ...out, x: CFG.travel, v: 0, a: 0, lastSlide: slideKind(a) }, event: 'HIT' };
-  return { patch: { ...out, x, v, a, lastSlide: slideKind(a) } };
+  if (s.motion === 'stopped') return { patch: out };
+  const mu = muAt(s);
+  const r = dragStep({ m: blockKg(s), p: panKg(s), slope: tiltOf(s), phi: threadAngle(s), muK: mu, muS: mu * s.hidden.stick, x: s.x, v: s.v, dt, hi: CFG.travel, eta: CFG.eta, jerk: s.jerkT > 0 ? s.jerk : 0, g: CFG.g, shaken: s.tapT > 0 });
+  const slid = s.v !== 0 && r.event !== 'BREAK' ? { lastSlide: slideKind(r.a, s.v) } : {};
+  return { patch: { ...out, x: r.x, v: r.v, a: r.v === 0 ? 0 : r.a, ...slid }, event: r.event };
 }
 
 /** What the eye makes of a sliding block. */
-export const slideKind = (a) => (a > 0.06 ? 'running' : a < -0.03 ? 'slowing' : 'steady');
-export const motionNow = (s) => (s.motion === 'sliding' ? slideKind(s.a) : s.lastSlide ?? 'rest');
+export const motionNow = (s) => (s.motion === 'sliding' ? slideKind(s.a, s.v) : s.lastSlide ?? 'rest');
 
 export const bubbleDiv = (s) => tiltOf(s) / (0.1 * DEG);                              // divisions towards the pulley end being low
 

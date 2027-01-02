@@ -18,6 +18,7 @@
 import { gaussian, clamp } from '../numerics.js';
 import { needleStep, moving, STOP_HI, lcOfRange } from './meters.js';
 import { coilAt, warm, AMBIENT } from './inductor.js';
+import { HOUSEHOLD } from './household.js';
 
 export const LEAD_R = 0.02;            // Ω: one lead, with the clamped ends at both of its posts
 export const OPEN = 1e9;               // Ω: a part that has failed open
@@ -57,20 +58,24 @@ function meterAdvance(burnAt) {
     const q = KINDS[d.kind].quantity(d, c, s);
     const per = dial.centre ? dial.div / 2 : dial.div; const mid = dial.centre ? dial.div / 2 : 0;     // divisions either side of the zero, and where the zero is
     const target = s.burnt ? mid : mid + (s.gain * q * per) / dial.fs + s.zero;
-    let { over, hit, zero, burnt } = s;
+    let { over, hit, zero, burnt, slam = 0 } = s;
     if (!burnt) {
       over = Math.abs(q) > burnAt * dial.fs ? over + c.dt : Math.max(0, over - 0.5 * c.dt);
       if (over > 0.4) { burnt = true; c.event(`burnt-${d.id}`, `The ${d.name.toLowerCase()} has burnt out: far too much for it went through it. It reads nothing now.`, { trip: true }); }
-      if (Math.abs(target - mid) > 1.6 * per && !hit) { hit = true; zero += 0.15 + 0.35 * c.rng(); c.event(`bent-${d.id}`, `The needle of the ${d.name.toLowerCase()} was slammed against its stop and is bent: its zero has moved.${dial.centre ? ' Put more resistance in series with it first.' : ' Use a larger range first.'}`, {}); }
+      /* A needle is bent by the blow against its stop: the time past the stop, weighted by how far past (the torque). `d.slam` is what it survives: 0 means any overshoot at all. */
+      const excess = Math.abs(target - mid) / (1.6 * per);
+      slam = excess > 1 ? slam + c.dt * excess * excess : Math.max(0, slam - c.dt);
+      if (excess > 1 && slam >= (d.slam ?? 0) && !hit) { hit = true; zero += 0.15 + 0.35 * c.rng(); c.event(`bent-${d.id}`, `The needle of the ${d.name.toLowerCase()} was slammed against its stop and is bent: its zero has moved.${dial.centre ? ' Put more resistance in series with it first.' : ' Use a larger range first.'}`, {}); }
       if (Math.abs(target - mid) < 1.2 * per) hit = false;
     }
     const n = needleStep(s, target, c.dt, dial.div);
-    return { ...s, theta: n.theta, vel: n.vel, over, hit, zero, burnt, target, still: !moving({ theta: n.theta, vel: n.vel }, target) };
+    return { ...s, theta: n.theta, vel: n.vel, over, hit, slam, zero, burnt, target, still: !moving({ theta: n.theta, vel: n.vel }, target) };
   };
 }
 
+/** A meter on the range its definition starts it on (`k0`, else the first). */
 const meterState = (d, rng) => ({
-  range: 0, theta: d.ranges[0].centre ? d.ranges[0].div / 2 : 0, vel: 0, target: d.ranges[0].centre ? d.ranges[0].div / 2 : 0, over: 0, hit: false, burnt: false, still: true,
+  range: d.k0 ?? 0, theta: d.ranges[d.k0 ?? 0].centre ? d.ranges[d.k0 ?? 0].div / 2 : 0, vel: 0, target: d.ranges[d.k0 ?? 0].centre ? d.ranges[d.k0 ?? 0].div / 2 : 0, over: 0, hit: false, burnt: false, still: true,
   zero: d.zero ?? 0.25 * gaussian(rng), gain: d.gain ?? 1 + 0.008 * gaussian(rng),
 });
 
@@ -101,6 +106,8 @@ export function bridgeF(d, x, scars = []) {
 }
 
 export const KINDS = {
+  ...HOUSEHOLD,
+
   /** A battery eliminator: a selectable EMF behind an internal resistance, and a fuse. */
   eliminator: {
     terms: { '+': 'positive terminal (red)', '-': 'negative terminal (black)' },

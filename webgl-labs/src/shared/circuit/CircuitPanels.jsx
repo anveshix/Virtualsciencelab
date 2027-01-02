@@ -8,7 +8,7 @@ import { KINDS, termShort } from './parts.js';
 import { SWEEP, EYES, PARALLAX_DIV, angleOf, lcOfRange, markLabel } from './meters.js';
 
 const INK = '#cbd5e1'; const DIM = '#64748b';
-const CX = 200; const CY = 236; const RINGS = [186, 140];                      // the pivot of the needle and the radii of the scales, in the lens
+const CX = 200; const CY = 236; const RINGS = [186, 140, 96];                  // the pivot of the needle and the radii of the scales, in the lens
 
 const pt = (r, deg) => [CX + r * Math.sin((deg * Math.PI) / 180), CY - r * Math.cos((deg * Math.PI) / 180)];
 const fmt = (x, dp) => x.toFixed(dp);
@@ -20,10 +20,10 @@ export function makeDial(useStore, defs, id) {
   const face = d.ranges.map((r, k) => {
     const marks = [];
     for (let m = 0; m <= r.div; m += 1) {
-      const a = angleOf(m, r.div); const label = markLabel(r, m); const long = label !== null; const mid = (r.centre ? m - r.div / 2 : m) % 5 === 0; const len = long ? 15 : mid ? 11 : 7; const R = RINGS[k] ?? RINGS[1];
+      const a = angleOf(m, r.div); const label = markLabel(r, m, k >= 2); const long = label !== null; const mid = (r.centre ? m - r.div / 2 : m) % 5 === 0; const len = long ? 15 : mid ? 11 : 7; const R = RINGS[k] ?? RINGS.at(-1);
       const [x1, y1] = pt(R - len, a); const [x2, y2] = pt(R, a); const [lx, ly] = pt(R - 26, a);
       marks.push(<line key={`${k}-${m}`} data-div={m} data-range={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#1b1b1b" strokeWidth={long ? 2.1 : 1.2} />);
-      if (long) marks.push(<text key={`l${k}-${m}`} x={lx} y={ly + 4} fontSize={k === 0 ? 13 : 11} fontWeight={600} textAnchor="middle" fill="#1b1b1b">{label}</text>);
+      if (long) marks.push(<text key={`l${k}-${m}`} x={lx} y={ly + 4} fontSize={[13, 11, 10][k] ?? 10} fontWeight={600} textAnchor="middle" fill="#1b1b1b">{label}</text>);
     }
     return marks;
   });
@@ -45,11 +45,11 @@ export function makeDial(useStore, defs, id) {
           <path d={`M ${pt(RINGS[0] + 20, -SWEEP / 2 - 8).join(' ')} A ${RINGS[0] + 20} ${RINGS[0] + 20} 0 0 1 ${pt(RINGS[0] + 20, SWEEP / 2 + 8).join(' ')} L ${CX} ${CY} Z`} fill="#efe9d6" />
           <path d={`M ${mx1} ${my1} A ${RINGS[0] - 22} ${RINGS[0] - 22} 0 0 1 ${mx2} ${my2}`} fill="none" stroke="#b8bcc4" strokeWidth={5} opacity={0.85} />
           {d.ranges.map((r, k) => {
-            const R = RINGS[k] ?? RINGS[1]; const [ax, ay] = pt(R, -SWEEP / 2); const [bx, by] = pt(R, SWEEP / 2);
+            const R = RINGS[k] ?? RINGS.at(-1); const [ax, ay] = pt(R, -SWEEP / 2); const [bx, by] = pt(R, SWEEP / 2);
             return <path key={k} d={`M ${ax} ${ay} A ${R} ${R} 0 0 1 ${bx} ${by}`} fill="none" stroke="#1b1b1b" strokeWidth={1.4} />;
           })}
           {face}
-          <text x={CX} y={CY - 60} fontSize={22} fontWeight={700} textAnchor="middle" fill="#1b1b1b">{unit}</text>
+          <text x={CX} y={CY - (d.ranges.length > 2 ? 34 : 60)} fontSize={d.ranges.length > 2 ? 18 : 22} fontWeight={700} textAnchor="middle" fill="#1b1b1b">{unit}</text>
           <line x1={image[0]} y1={image[1]} x2={image2[0]} y2={image2[1]} stroke="#7c1d1d" strokeWidth={2} opacity={0.55} />
           <polygon data-pointer="tip" points={`${tip[0]},${tip[1]} ${bl[0]},${bl[1]} ${br[0]},${br[1]}`} fill={burnt ? '#6b7280' : '#b91c1c'} />
           <circle cx={CX} cy={CY} r={7} fill="#111827" />

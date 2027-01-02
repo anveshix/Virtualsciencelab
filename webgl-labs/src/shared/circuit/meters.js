@@ -61,8 +61,8 @@ export const angleOf = (div, n) => (div / n - 0.5) * SWEEP;
 /** What one division is worth on a range. A centre-zero scale has `div` divisions in all, `div / 2` either side of the zero, and `fs` is the reading at the end of either arm. */
 export const lcOfRange = (r) => r.fs / (r.centre ? r.div / 2 : r.div);
 /** The label of a division on a scale (or null if it carries none): every tenth division from the left end, or from the centre for a centre-zero scale. */
-export function markLabel(r, m) {
-  const dev = r.centre ? m - r.div / 2 : m; if (dev % 10 !== 0) return null;
+export function markLabel(r, m, sparse = false) {                    // `sparse`: the small inner scale of a three-range meter, numbered at its ends and middle only
+  const dev = r.centre ? m - r.div / 2 : m; if (sparse ? m !== 0 && m !== r.div && m !== r.div / 2 : dev % 10 !== 0) return null;
   const lc = lcOfRange(r) * (r.k ?? 1); const dp = lc >= 1 ? 0 : lc >= 0.1 ? 1 : 2;        // `k` turns the meter's amperes into the unit it is marked in (1000 for a milliammeter)
   return (Math.abs(dev) * lc).toFixed(dp);
 }

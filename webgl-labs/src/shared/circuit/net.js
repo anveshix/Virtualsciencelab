@@ -24,7 +24,7 @@ export function buildNet(defs, p, leads, leadR = LEAD_R, omega = 0) {
       els.push({ ...(dead ? { ...e, e: 0 } : e), id: `${d.id}:${e.tag}`, part: d.id });
     }
   }
-  for (const L of leads) els.push({ id: `lead${L.id}`, type: 'Z', a: node(L.a), b: node(L.b), zr: L.broken ? OPEN : leadR, zi: 0 });   // a lead with a break in its copper looks whole and passes nothing
+  for (const L of leads) els.push({ id: `lead${L.id}`, type: 'Z', a: node(L.a), b: node(L.b), zr: L.broken ? OPEN : (L.r ?? leadR), zi: 0 });   // a lead with a break in its copper looks whole and passes nothing; one with a resistance of its own (`r`) is a body, a tester, a loose joint
   const src = els.find((e) => e.type === 'V' && e.e !== 0) ?? els.find((e) => e.type === 'V');
   const g = src ? src.b : 0;
   const swap = (x) => (x === g ? 0 : x === 0 ? g : x);                   // the reference is node 0 by convention

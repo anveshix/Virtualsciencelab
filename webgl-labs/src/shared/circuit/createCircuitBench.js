@@ -29,7 +29,7 @@ export const MACHINE = {
 const LIVE_A = 1e-6;                                     // below a microampere nothing is flowing
 
 export function createCircuitBench({
-  code, seed, defs, speed = 4, register = true, fresh = () => ({}), extend = () => ({}), keep = [], leadR = LEAD_R,
+  code, seed, defs, speed = 4, register = true, fresh = () => ({}), extend = () => ({}), keep = [], leadR = LEAD_R, maxStep = 0.1,
 }) {
   const solve = (p, leads) => solveBench(defs, p, leads, leadR);
   let rng = mulberry32(seed);
@@ -67,7 +67,7 @@ export function createCircuitBench({
       tick: (dt) => {
         const s = get(); if (!s.speed) return;
         const total = Math.min(dt, 0.1) * s.speed;
-        const steps = Math.max(1, Math.ceil(total / 0.1)); const h = total / steps;
+        const steps = Math.max(1, Math.ceil(total / maxStep)); const h = total / steps;
         let p = s.p; const events = [];
         for (let i = 0; i < steps; i += 1) {
           const r = stepParts(defs, p, solve(p, s.leads), h, rnd);
@@ -80,7 +80,7 @@ export function createCircuitBench({
         if (news.some((e) => e.trip)) machine.send('TRIP');
         const patch = { p, sol, t: s.t + total, power: machine.state };
         if (news.length) {
-          const e = news[0];
+          const e = news.find((x) => x.trip) ?? news[0];          // a failure is the headline, whatever else happened in the same instant
           Object.assign(patch, {
             incidents: [...s.incidents.filter((i) => !news.some((x) => x.key === i.key)), ...news.map((x) => ({ key: x.key, text: x.text, t: s.t + total, trip: Boolean(x.trip) }))], acts: s.acts + 1,
             message: { at: s.acts + 1, key: e.key, tone: e.trip ? 'bad' : 'warn', title: e.trip ? 'Something has failed' : 'Take care', detail: e.text },
@@ -125,7 +125,7 @@ export function createCircuitBench({
       replace: () => {
         const s = get();
         if (!machine.can('REPLACE')) return say({ key: 'nothing', tone: 'info', title: 'Nothing has failed', detail: 'There is nothing to replace.' });
-        const p = {}; for (const d of defs) { const ps = s.p[d.id]; p[d.id] = { ...ps, ...(ps.blown ? { blown: false, heat: 0 } : {}), ...(ps.burnt ? { burnt: false, over: 0, theta: 0, vel: 0 } : {}) }; }
+        const p = {}; for (const d of defs) { const ps = s.p[d.id]; const made = { ...ps, ...(ps.blown ? { blown: false, heat: 0 } : {}), ...(ps.burnt ? { burnt: false, over: 0, theta: 0, vel: 0 } : {}) }; p[d.id] = KINDS[d.kind].renew && (ps.blown || ps.burnt) ? KINDS[d.kind].renew(d, made) : made; }
         machine.send('REPLACE');
         return commit({ p }, { key: 'replaced', tone: 'info', title: 'Replaced', detail: 'A new fuse is in and any burnt meter or diode has been exchanged. If the circuit is still wrong it will fail again.' });
       },

@@ -10,6 +10,7 @@ import { Studio } from '../three/Studio.jsx';
 import { KINDS, postWorld, postsOf, nodeName } from './parts.js';
 import { FACE, paintFace } from './dial.js';
 import { angleOf } from './meters.js';
+import { HOUSEHOLD_VIEWS } from './HouseholdViews.jsx';
 
 const BRASS = '#c9a24a'; const STEEL = '#b4bcc8'; const DARK = '#1b2330';
 const LEAD_COLOURS = ['#2563eb', '#16a34a', '#eab308', '#e5e7eb', '#a855f7', '#f97316'];
@@ -25,7 +26,7 @@ const useCanvas = (w, h, draw, deps = []) => useMemo(() => canvasTexture(w, h, d
 function Post({ name, position, term, useStore }) {
   const picked = useStore((s) => s.sel.a === name);
   const n = useStore((s) => s.leads.reduce((k, l) => k + (l.a === name || l.b === name ? 1 : 0), 0));
-  const cap = term === '+' ? '#dc2626' : term === '-' ? '#111827' : n ? '#38bdf8' : '#e5e7eb';
+  const cap = term === '+' ? '#dc2626' : term === '-' ? '#111827' : term === 'L' ? '#dc2626' : term === 'N' ? '#2563eb' : term === 'E' ? '#16a34a' : n ? '#38bdf8' : '#e5e7eb';
   return (
     <group position={position}>
       <mesh position={[0, -0.025, 0]}><cylinderGeometry args={[0.03, 0.036, 0.05, 20]} /><meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.28} /></mesh>
@@ -446,7 +447,7 @@ function PotWireView({ d, useStore }) {
   );
 }
 
-const VIEWS = { acsource: AcSourceView, inductor: InductorView, miammeter: MeterView, mivoltmeter: MeterView, eliminator: EliminatorView, plugkey: PlugKeyView, rheostat: RheostatView, ammeter: MeterView, voltmeter: MeterView, specimen: SpecimenView, cell: CellView, resbox: ResBoxView, decbox: DecBoxView, shuntwire: ShuntBoardView, diode: DiodeView, coil: CoilView, galvo: MeterView, bridge: BridgeView, potwire: PotWireView };
+const VIEWS = { ...HOUSEHOLD_VIEWS, acsource: AcSourceView, inductor: InductorView, miammeter: MeterView, mivoltmeter: MeterView, eliminator: EliminatorView, plugkey: PlugKeyView, rheostat: RheostatView, ammeter: MeterView, voltmeter: MeterView, specimen: SpecimenView, cell: CellView, resbox: ResBoxView, decbox: DecBoxView, shuntwire: ShuntBoardView, diode: DiodeView, coil: CoilView, galvo: MeterView, bridge: BridgeView, potwire: PotWireView };
 
 /* ── The leads ───────────────────────────────────────────────────────────────────────────────── */
 
@@ -490,11 +491,11 @@ function ScreenProbe({ defs }) {
 
 /* ── The bench ───────────────────────────────────────────────────────────────────────────────── */
 
-export function CircuitScene({ useStore, defs, children }) {
+export function CircuitScene({ useStore, defs, children, table = [6.0, 3.6] }) {
   return (
     <>
       <Studio benchRadius={6} shadowScale={8} benchColour="#0d1522" />
-      <mesh position={[0, -0.0185, 0.0]} receiveShadow><boxGeometry args={[6.0, 0.04, 3.6]} /><meshStandardMaterial color="#7c8596" roughness={0.78} metalness={0.04} /></mesh>
+      <mesh position={[0, -0.0185, 0.0]} receiveShadow><boxGeometry args={[table[0], 0.04, table[1]]} /><meshStandardMaterial color="#7c8596" roughness={0.78} metalness={0.04} /></mesh>
       {defs.map((d) => {
         const View = VIEWS[d.kind];
         return (

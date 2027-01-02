@@ -13,6 +13,7 @@ import { solveBench } from './net.js';
 import { KINDS, LEAD_R, wireR, shuntR, allTerminals, postWorld, boxR, bridgeF, decR, decMarked, junctionIs } from './parts.js';
 import { needleStep, readNeedle, EYES, PARALLAX_DIV, markLabel, lcOfRange } from './meters.js';
 import { coilAt } from './inductor.js';
+import { STANDARD_FUSES, FUSING, COLD, LAMP_TAU, fuseR, lampRated, lampCold, lampSteady, lampLight } from './household.js';
 
 const ok = [];
 const near = (got, want, tol, label) => assert.ok(Math.abs(got - want) <= tol, `${label}: got ${got}, wanted ${want} ± ${tol}`);
@@ -529,6 +530,73 @@ function useRows(S, b) { b.useStore.setState({ rows: ['kept'] }); S(); }
   assert.equal(X.g().p.ac.blown, true, 'an AC supply across a dead short gives ten times its rating and its protection cuts out'); assert.equal(X.g().power, 'tripped');
   X.g().replace(); assert.equal(X.g().p.ac.blown, false, 'and a new one goes in');
   ok.push(`alternating current on a bench: a 12 V tap loaded by an air coil gives ${Vc.toFixed(2)} V at the coil and ${Iac.toFixed(3)} A (the impedance of the whole loop, to a millionth); a moving-coil ammeter reads the mean of it (zero) and a moving-iron one the rms; a laminated core makes the coil nine times the impedance on AC (loss ${ci.Rloss.toFixed(0)} Ω in series) and changes direct current by nothing; a core half in is half way; eddy currents and saturation take the iron's inductance back; a direct and an alternating supply in one loop read as √(I₀² + I~²); a winding heats to ${W.g().p.coil.T.medium.toFixed(0)} °C on 12 V direct and its resistance follows; a short trips the supply`);
+}
+/* ── 17 · The household parts: a mains board with its breaker and flex, a fuse, a switch, a filament lamp, a metal-cased heater ─────────── */
+{
+  const defs = [
+    { id: 'mains', kind: 'mains', name: 'Mains', at: [0, 0], V: 220, f: 50, Rs: 0.45, Ls: 0.0008, Rn: 0.15, Re: 1.2, mcb: 16, magnetic: 160, flex: 5 },
+    { id: 'fu', kind: 'fuse', name: 'Fuse', at: [1, 0], ratings: STANDARD_FUSES, k0: 2 },
+    { id: 'sw', kind: 'switch', name: 'Switch', at: [2, 0] },
+    { id: 'l1', kind: 'lamp', name: 'Lamp 1', at: [3, 0], watts: [40, 60, 100], Vr: 220, k0: 1 },
+    { id: 'l2', kind: 'lamp', name: 'Lamp 2', at: [4, 0], watts: [40, 60, 100], Vr: 220, k0: 1 },
+    { id: 'ht', kind: 'heater', name: 'Heater', at: [5, 0], watts: [500, 1000, 2000], Vr: 220, worn: 3000, touch: 0.25 },
+    { id: 'am', kind: 'miammeter', name: 'Ammeter', at: [6, 0], ranges: [{ fs: 0.5, div: 50, r: 1 }, { fs: 2, div: 50, r: 0.25 }], k0: 1, slam: 0.4 },
+  ];
+  const mk = (pairs, seed = 5) => {
+    const b = createCircuitBench({ code: 'verify-house', seed, defs, register: false, maxStep: 0.02 });
+    const g = () => b.useStore.getState();
+    g().setSpeed(1); for (const [x, y] of pairs) g().connect(x, y);
+    return { g, b };
+  };
+  const loop = [['mains.L', 'fu.1'], ['fu.2', 'sw.1'], ['sw.2', 'l1.1'], ['l1.2', 'mains.N']];
+  const lamp = defs[3]; const Rr = lampRated(lamp, 1); const Rc = lampCold(lamp, 1);
+  rel(Rr, (220 * 220) / 60, 1e-12, 'the rated resistance is V²/P'); rel(Rc, Rr / COLD, 1e-12, 'cold it is a ' + COLD + 'th'); rel(lampSteady(lamp, 1, 220), Rr, 1e-9, 'at the rated voltage the filament settles at it');
+  assert.ok(lampSteady(lamp, 1, 110) < Rr && lampSteady(lamp, 1, 110) > Rc, 'at half the voltage it is cooler and so lower in resistance'); assert.ok(lampLight(lamp, 1, lampSteady(lamp, 1, 110)) < 0.3, 'and gives much less than half the light');
+  assert.ok(lampLight(lamp, 1, lampRated(lamp, 1)) > 0.99);
+
+  const A = mk(loop); const m = A.g().p.mains; assert.ok(Math.abs(m.dev) <= 0.025 && Math.abs(m.ferr) <= 0.006, 'the supply is within 2.5 % of what the board says');
+  A.g().setPart('sw', { on: true }); const first = A.g().sol.src; A.g().advance(3); const steady = A.g().sol.src;
+  rel(first / steady, COLD, 0.1, 'switching on a cold lamp takes the cold current for a moment'); assert.ok(LAMP_TAU < 0.2);
+  const Vm = 220 * (1 + m.dev); const R = A.g().p.l1.Rf; const path = 0.45 + 0.15 + fuseR(3) + 3 * LEAD_R + 0.004 + 0.002;
+  rel(A.g().p.l1.I, Vm / (R + path), 2e-3, 'the current is the supply over the loop resistance'); rel(A.g().p.l1.P, A.g().p.l1.V * A.g().p.l1.I, 1e-6, 'P = V I');
+  rel(R, lampSteady(lamp, 1, A.g().p.l1.V), 0.01, 'and the filament has settled where its temperature and voltage agree');
+  assert.equal(A.g().p.fu.blown, false); assert.ok(A.g().p.fu.T < 0.01, 'the fuse is cool'); assert.equal(A.g().power, 'live');
+  A.g().setPart('sw', { on: false }); A.g().advance(0.5); assert.ok(A.g().sol.src < 1e-3, 'an open switch stops it'); assert.equal(A.g().power, 'dead');
+
+  /* the fuse: carries its rating, blows at ~1.6 times it, faster the further over */
+  const burn = (rating, factor) => {
+    const B = mk([['mains.L', 'fu.1'], ['fu.2', 'mains.N']]); B.g().setPart('fu', { k: STANDARD_FUSES.indexOf(rating) });
+    const amps = factor * rating; const need = (220 * (1 + B.g().p.mains.dev)) / amps;                       // resistance that gives this current
+    B.b.useStore.setState((st) => ({ leads: st.leads.map((L, i) => (i === 1 ? { ...L, r: need - 0.62 - fuseR(rating) - LEAD_R } : L)) }));
+    let t = 0; while (t < 60 && !B.g().p.fu.blown) { B.g().advance(0.1); t += 0.1; }
+    return B.g().p.fu.blown ? t : Infinity;
+  };
+  assert.equal(burn(3, 1.0), Infinity, 'a 3 A fuse carries 3 A for ever'); assert.equal(burn(3, 1.4), Infinity, 'and 4.2 A');
+  const slow = burn(3, 1.8); const quick = burn(3, 3); assert.ok(slow < 10 && slow > quick, `it blows at 1.8 times its rating in ${slow.toFixed(1)} s, at 3 times in ${quick.toFixed(1)} s`); assert.ok(quick < 0.6);
+  assert.ok(FUSING === 1.6);
+
+  /* the breaker and the flex: which of the three protections acts */
+  const dead = (pairs, secs, fk = 2) => { const B = mk(pairs); B.g().setPart('fu', { k: fk }); B.g().advance(secs); return B; };
+  const s1 = dead([['mains.L', 'fu.1'], ['fu.2', 'mains.N']], 0.1); assert.equal(s1.g().p.fu.blown, true, 'a short through the fuse blows it'); assert.equal(s1.g().p.mains.blown, false, 'before the breaker can act');
+  const s2 = dead([['mains.L', 'mains.N']], 0.1); assert.equal(s2.g().p.mains.blown, true, 'a short with no fuse trips the breaker'); assert.equal(s2.g().p.mains.why, 'short'); assert.equal(s2.g().power, 'tripped');
+  s2.g().replace(); assert.equal(s2.g().p.mains.blown, false, 'reset'); assert.equal(s2.g().p.mains.heat, 0);
+  const s3 = mk([['mains.L', 'fu.1'], ['fu.2', 'ht.1'], ['ht.2', 'mains.N']]); s3.g().setPart('fu', { k: STANDARD_FUSES.indexOf(13) }); s3.g().setPart('ht', { k: 2, on: true });
+  let t3 = 0; while (t3 < 60 && !s3.g().p.mains.blown) { s3.g().advance(1); t3 += 1; }
+  assert.equal(s3.g().p.mains.why, 'flex', 'about 9 A on a 5 A flex with a 13 A fuse: the flex cooks first'); assert.equal(s3.g().p.fu.blown, false);
+  const s4 = mk([['mains.L', 'fu.1'], ['fu.2', 'ht.1'], ['ht.2', 'mains.N']]); s4.g().setPart('ht', { k: 1, on: true }); s4.g().setPart('fu', { k: STANDARD_FUSES.indexOf(10) }); s4.g().advance(60);
+  assert.equal(s4.g().p.mains.blown, false, '4.5 A is within the flex'); rel(s4.g().p.ht.V ?? 220, 220, 0.05, 'heater voltage'); rel(s4.g().sol.src, 1000 / 220, 0.08, 'a 1 kW element takes 1000/220 A');
+
+  /* the metal case: worn insulation leaks, a touching wire is nearly a short */
+  const H = mk([['mains.L', 'ht.1'], ['ht.2', 'mains.N']]); H.g().setPart('ht', { on: true }); H.g().advance(0.1);
+  assert.ok(Math.abs(H.g().sol.node['ht.m'] ?? 0) < 1, 'a sound case is not connected to anything');
+  H.g().setPart('ht', { fault: 1 }); H.g().advance(0.1); assert.ok(Math.abs(H.g().sol.node['ht.m'] - H.g().sol.node['ht.1']) < 1, 'a worn wire brings the case to the terminal’s potential');
+  const E = mk([['mains.L', 'fu.1'], ['fu.2', 'ht.1'], ['ht.2', 'mains.N'], ['mains.E', 'ht.m']]); E.g().setPart('ht', { on: true, fault: 2 }); E.g().advance(0.1);
+  assert.equal(E.g().p.fu.blown, true, 'an earthed case with a wire touching it: a large current to earth blows the fuse');
+
+  /* a brief surge does not bend a needle; a real overload does */
+  const N = mk([['mains.L', 'am.+'], ['am.-', 'l1.1'], ['l1.2', 'mains.N']]); const N0 = N.g().p.am.zero; N.g().advance(2); assert.equal(N.g().p.am.zero, N0, 'one lamp switching on with the ammeter on 2 A');
+  const N2 = mk([['mains.L', 'am.+'], ['am.-', 'mains.N']]); N2.g().advance(0.1); assert.ok(N2.g().incidents.some((i) => i.key === 'bent-am'), 'a dead short through it bends it at once');
+  ok.push(`household parts: a filament lamp takes ${COLD}× its working current when cold and settles where R and V agree; a 3 A fuse carries 3 A for ever and blows at 1.8× in ${slow.toFixed(1)} s and 3× in ${quick.toFixed(1)} s; a short blows the fuse before the breaker, and trips the breaker with no fuse; 9 A through a 13 A fuse cooks the 5 A flex; an earthed heater with a wire on its case blows its fuse; a needle survives a switch-on surge and not a dead short`);
 }
 function nullOf(A) { return A.nullAt(); }
 

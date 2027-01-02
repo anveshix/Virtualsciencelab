@@ -10,7 +10,7 @@
  *   BASE=http://localhost:4173 CHROME_PATH=/path/to/chrome node verify-render-boiling-point.mjs
  */
 import { chromium } from 'playwright';
-import { threadShowsThroughBath } from '../../../../../tools/probe-kit.mjs';
+import { bathAmber, threadShowsThroughBath } from '../../../../../tools/probe-kit.mjs';
 
 const BASE = process.env.BASE ?? 'http://localhost:4173';
 const failures = [];
@@ -145,7 +145,6 @@ check(noise.length === 0, `no console errors${noise.length ? `: ${noise[0].slice
 const px = await canvasStats(page);
 check(px.mean > 12, `the apparatus is drawn, not a black canvas (mean ${px.mean.toFixed(1)}/255)`);
 check(px.max - px.min > 60, `the frame has a scene in it (range ${(px.max - px.min).toFixed(0)})`);
-check(px.r > px.b * 1.10, `the paraffin bath renders amber (R ${px.r.toFixed(0)} vs B ${px.b.toFixed(0)})`);
 
 await page.getByRole('button', { name: '×120', exact: true }).click();
 
@@ -217,6 +216,8 @@ const rows = await page.locator('tbody tr').allInnerTexts();
 check(rows.some((t) => /bumped — discard/i.test(t)), 'the notebook records the failure rather than hiding it');
 
 /* ── The bath must not hide what stands in it ───────────────────────────── */
+const oil = await bathAmber(page, BASE, 'XI-CHE-B02');
+check(oil.share > 0.3, `the paraffin bath renders amber, not grey: ${(oil.share * 100).toFixed(0)} % of the oil column reads amber`);
 const seen = await threadShowsThroughBath(page, BASE, 'XI-CHE-B02');
 check(seen.risen > seen.still + 40, `the thermometer shows through the bath: its rising thread changed ${seen.risen} pixels (${seen.still} at rest)`);
 

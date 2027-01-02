@@ -126,6 +126,23 @@ export async function threadShowsThroughBath(page, base, code) {
   return { still, risen: await changed() };
 }
 
+/** How much of the oil column itself reads amber: sampled where the bath is drawn (tagged `probe: 'bath'`), wherever the framing puts it. */
+export async function bathAmber(page, base, code) {
+  await page.goto(`${base}/?probe=1#/${code}`, { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => window.__view?.().frames > 21, null, { timeout: 60000 });
+  return page.evaluate(() => new Promise((res) => requestAnimationFrame(() => {
+    const box = window.__where('bath');
+    const cv = document.querySelector('canvas'); const gl = cv.getContext('webgl2') || cv.getContext('webgl');
+    const px = (v, size) => Math.max(0, Math.min(size, Math.round(((v + 1) / 2) * size)));       // GL rows count up, like NDC
+    const x = px(box.l, cv.width); const y = px(box.b, cv.height);
+    const w = Math.max(1, px(box.r, cv.width) - x); const h = Math.max(1, px(box.t, cv.height) - y);
+    const buf = new Uint8Array(w * h * 4); gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    let amber = 0; let r = 0; let b = 0;
+    for (let i = 0; i < buf.length; i += 4) { r += buf[i]; b += buf[i + 2]; if (buf[i] > buf[i + 2] * 1.12 && buf[i + 1] > buf[i + 2] * 1.05) amber += 1; }
+    res({ share: amber / (w * h), r: r / (w * h), b: b / (w * h), w, h });
+  })));
+}
+
 /* ── The kit a lab's probe receives ───────────────────────────────────────── */
 
 /** The default is a phone, where the bench takes the top 46 % of the screen. */

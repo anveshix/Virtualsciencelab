@@ -76,7 +76,14 @@ export function FitView() {
       contentBox(s.scene, s.camera, (o, e) => all.push({ reach: Math.max(-e.l, e.r, e.t), ...e, what: `${o.geometry.type} ${JSON.stringify(o.geometry.parameters ?? {}).slice(0, 90)}` }));
       return all.sort((a, b) => b.reach - a.reach).slice(0, 4);
     };
-    return () => { delete window.__view; delete window.__widest; };
+    /* Where a part tagged `userData={{ probe: 'name' }}` is drawn, for pixel checks that must follow it however the bench is framed. */
+    window.__where = (name) => {
+      const s = get();
+      let box = null;
+      contentBox(s.scene, s.camera, (o, e) => { if (o.userData.probe === name) box = box ? { l: Math.min(box.l, e.l), r: Math.max(box.r, e.r), b: Math.min(box.b, e.b), t: Math.max(box.t, e.t) } : e; });
+      return box;
+    };
+    return () => { delete window.__view; delete window.__widest; delete window.__where; };
   }, [get]);
 
   /* Twice: once the scene is built, and again after anything that places itself over its first frames. */

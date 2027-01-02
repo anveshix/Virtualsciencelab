@@ -254,7 +254,7 @@ export function SiwoloboffSimulation() {
       </mesh>
 
       {/* The bath, drawn before the glass so the glass has it to refract. */}
-      <mesh geometry={stemOil} position={[0, STEM_BOTTOM, 0]} renderOrder={ORDER.bath}>
+      <mesh geometry={stemOil} position={[0, STEM_BOTTOM, 0]} renderOrder={ORDER.bath} userData={{ probe: 'bath' }}>
         <bathShaderMaterial ref={bathMat} key={BathShaderMaterial.key} />
       </mesh>
       <mesh geometry={armOil} renderOrder={ORDER.bath}>

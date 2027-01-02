@@ -106,6 +106,10 @@ export const spec = {
     { id: 'flask-colour', type: 'swatch', when: (s) => s.indicator !== 'none' && s.drops > 0, label: 'The flask', hex: (s) => s.world.colour.hex,
       sub: (s) => (s.world.plumeColour ? 'a cloud of fresh titrant under the tip — swirl' : 'uniform') },
     {
+      id: 'match', type: 'readouts', when: isUniversalColour,
+      items: [{ id: 'colour-match', label: 'Your colour match', value: (s) => (s.pick === null ? 'pick the closest patch' : `pH ${s.pick}`) }],
+    },
+    {
       id: 'meter-ph', type: 'hero', when: isMeter, label: 'pH meter',
       value: (s) => { const r = meterReading(s); return r.sensing && r.pH !== null ? r.pH.toFixed(2) : '—'; },
       sub: (s) => { const r = meterReading(s); return r.sensing ? `${r.mV.toFixed(1)} mV · ${r.stable ? 'STABLE' : 'settling…'}` : 'electrode out of the flask'; },

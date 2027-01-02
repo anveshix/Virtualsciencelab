@@ -394,10 +394,10 @@ export function LabHUD() {
       <div className="flex flex-col items-start gap-4 xl:flex-row xl:justify-between">
         <div className="pointer-events-auto"><Controls /></div>
         <header className="pointer-events-none hidden select-none text-right xl:block">
-          <h1 className="text-lg font-semibold tracking-tight text-slate-100">
+          <h1 className="line-clamp-2 text-base font-semibold leading-tight tracking-tight text-slate-100">
             Coagulation of colloids &amp; the Tyndall effect
           </h1>
-          <p className="text-[11px] text-slate-400">
+          <p className="line-clamp-1 text-[11px] text-slate-400">
             CBSE Class XII · Surface Chemistry · every number solved live, nothing scripted
           </p>
         </header>

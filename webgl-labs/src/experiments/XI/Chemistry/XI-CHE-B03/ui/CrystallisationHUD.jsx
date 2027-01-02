@@ -14,7 +14,7 @@ import {
   SOLUTES, SOLVENTS, CRUDE_GRADES, COOLING,
 } from '../engine/useCrystallisationEngine.js';
 
-const GLASS = 'rounded-2xl border border-white/10 bg-white/[0.06] backdrop-blur-xl shadow-2xl shadow-black/40';
+const GLASS = 'rounded-2xl border border-white/10 bg-slate-950/80 backdrop-blur-xl shadow-2xl shadow-black/40';
 
 const TONE = {
   done: 'text-emerald-300 border-emerald-400/40 bg-emerald-400/10',
@@ -118,7 +118,7 @@ function Controls() {
   const locked = stage !== 'setup';
 
   return (
-    <div className={`${GLASS} w-full max-w-[23rem] shrink-0 p-4`}>
+    <div className={`${GLASS} w-full max-w-[23rem] xl:max-w-[21rem] 2xl:max-w-[23rem] shrink-0 p-4`}>
       <div className="mb-3 flex items-baseline justify-between">
         <h2 className="text-sm font-semibold tracking-tight text-slate-100">Bench</h2>
         <span className="text-[10px] uppercase tracking-widest text-slate-500">XI-CHE-B03</span>
@@ -266,7 +266,7 @@ function Instruments() {
   const tone = TONE[status.key] ?? TONE.cooling;
 
   return (
-    <div className={`${GLASS} w-full max-w-[23rem] shrink-0 p-4`}>
+    <div className={`${GLASS} w-full max-w-[23rem] xl:max-w-[21rem] 2xl:max-w-[23rem] shrink-0 p-4`}>
       {/* Replaced outright rather than wrapped in <AnimatePresence mode="wait">.
           An exit animation keeps the OLD card mounted until it finishes, and
           framer-motion drives that off requestAnimationFrame — which on a slow

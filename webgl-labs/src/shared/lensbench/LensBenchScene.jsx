@@ -98,7 +98,7 @@ export function LensBenchScene({ useStore }) {
   const o = useStore((s) => s.pinOX); const d = useStore((s) => s.d); const i = useStore((s) => s.pinIX); const py = useStore((s) => s.pinY);
   return (
     <>
-      <Studio benchRadius={8} shadowScale={14} benchColour="#161e33" />
+      <Studio benchRadius={8} shadowScale={14} />
       <Rail />
       <PinPost mark={o} d={d.O} y={0} />
       <LensUnit useStore={useStore} />

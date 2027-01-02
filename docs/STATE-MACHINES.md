@@ -130,6 +130,26 @@ stateDiagram-v2
 
 (Also legal: any state → `READY` (reset), any state → itself, and the backward steps listed in `FORWARD`. `node tools/audit-state-machines.mjs --diagrams` prints the complete, generated diagrams.)
 
+### The 3D bench's picture — `quality`, `view`, `reveal` (`webgl-labs/src/shared/`)
+
+| Attribute | Machine | States | Events |
+|---|---|---|---|
+| `data-quality` | `quality` (`quality.js`) | `full` · `lite` | `SLOW`, sent when frames stay under 24 a second; never back. `?quality=lite` or `full` picks the start |
+| `data-view` | `view` (`view.js`) | `panels` · `focus` | `TOGGLE` (F), `EXIT` (Esc, and leaving the bench) |
+| `data-reveal` | `reveal` (`reveal.js`) | `off` · `on` | `TOGGLE` (I), `OFF` (leaving the bench) |
+
+```mermaid
+stateDiagram-v2
+    state quality { [*] --> full
+        full --> lite: SLOW }
+    state view { [*] --> panels
+        panels --> focus: TOGGLE
+        focus --> panels: TOGGLE / EXIT }
+    state reveal { [*] --> off
+        off --> on: TOGGLE
+        on --> off: TOGGLE / OFF }
+```
+
 ---
 
 ## What went wrong before — and is now a test

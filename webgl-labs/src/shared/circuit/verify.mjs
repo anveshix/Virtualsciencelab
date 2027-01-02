@@ -10,6 +10,7 @@ import { solve, diodeIG, mag, phaseDeg, GMIN } from './mna.js';
 import { mulberry32 } from '../numerics.js';
 import { createCircuitBench } from './createCircuitBench.js';
 import { solveBench } from './net.js';
+import { NONE_A, dotSize, dotsAt, flowSpeed, leadCurrent } from './flow.js';
 import { KINDS, LEAD_R, wireR, shuntR, allTerminals, postWorld, boxR, bridgeF, decR, decMarked, junctionIs } from './parts.js';
 import { needleStep, readNeedle, EYES, PARALLAX_DIV, markLabel, lcOfRange } from './meters.js';
 import { coilAt } from './inductor.js';
@@ -599,6 +600,18 @@ function useRows(S, b) { b.useStore.setState({ rows: ['kept'] }); S(); }
   ok.push(`household parts: a filament lamp takes ${COLD}× its working current when cold and settles where R and V agree; a 3 A fuse carries 3 A for ever and blows at 1.8× in ${slow.toFixed(1)} s and 3× in ${quick.toFixed(1)} s; a short blows the fuse before the breaker, and trips the breaker with no fuse; 9 A through a 13 A fuse cooks the 5 A flex; an earthed heater with a wire on its case blows its fuse; a needle survives a switch-on surge and not a dead short`);
 }
 function nullOf(A) { return A.nullAt(); }
+
+{
+  assert.equal(flowSpeed(0), 0); assert.equal(flowSpeed(NONE_A / 2), 0);
+  assert.ok(flowSpeed(1e-5) > 0 && flowSpeed(1e-5) < flowSpeed(1e-2) && flowSpeed(1e-2) < flowSpeed(2));
+  assert.equal(flowSpeed(-0.4), -flowSpeed(0.4)); assert.ok(flowSpeed(100) <= 0.55);
+  assert.ok(dotSize(7e-5) < 0.6 && dotSize(0.08) > 1 && dotSize(-0.08) === dotSize(0.08) && dotSize(50) <= 1.1);
+  const d = dotsAt(4, 0.3, 1.2); assert.equal(d.length, 4); assert.ok(d.every((u) => u >= 0 && u < 1)); assert.ok(Math.abs(d[0] - 0.25) < 1e-12);
+  assert.ok(Math.abs(dotsAt(4, -0.3, 1.2)[0] - 0.75) < 1e-12);
+  const sol = { ok: true, cur: { lead3: -0.2 }, ac: { cur: { lead3: 0.3 }, cim: { lead3: 0.4 } } };
+  assert.deepEqual(leadCurrent(sol, 3), { dc: -0.2, ac: 0.5 }); assert.deepEqual(leadCurrent({ ok: false, cur: {} }, 1), { dc: 0, ac: 0 });
+  ok.push('the dots on a lead: none below 2 µA, faster with more current over six decades, the way conventional current goes, back and forth when it alternates');
+}
 
 console.log('\ncircuit kit VERIFIED\n');
 ok.forEach((line, i) => console.log(` ${String(i + 1).padStart(2)}. ${line}`));

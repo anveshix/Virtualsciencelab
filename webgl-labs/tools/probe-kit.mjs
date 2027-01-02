@@ -172,6 +172,22 @@ export class Kit {
 
   get failed() { return this.results.filter((r) => !r.ok); }
 
+  /** The mean colour of the foot of a part tagged `userData={{ probe: name }}`, as drawn: the bottom `band` of its box, middle 60 %. */
+  pixels(name, band = 0.08) {
+    return this.page.evaluate(([n, k]) => new Promise((res) => requestAnimationFrame(() => {
+      const box = window.__where(n);
+      const cv = document.querySelector('canvas'); const gl = cv.getContext('webgl2') || cv.getContext('webgl');
+      const px = (v, size) => Math.max(0, Math.min(size, Math.round(((v + 1) / 2) * size)));
+      const inset = (box.r - box.l) * 0.2;
+      const x = px(box.l + inset, cv.width); const y = px(box.b, cv.height);
+      const w = Math.max(1, px(box.r - inset, cv.width) - x); const h = Math.max(1, px(box.b + (box.t - box.b) * k, cv.height) - y);
+      const buf = new Uint8Array(w * h * 4); gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      const sum = [0, 0, 0];
+      for (let i = 0; i < buf.length; i += 4) for (let c = 0; c < 3; c += 1) sum[c] += buf[i + c];
+      res(sum.map((v) => Math.round(v / (w * h))));
+    })), [name, band]);
+  }
+
   /* ── Reading the screen ─────────────────────────────────────────────────── */
 
   /** The text of an instrument, by its data-probe hook. */

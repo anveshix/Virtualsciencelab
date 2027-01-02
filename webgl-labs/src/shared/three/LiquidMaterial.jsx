@@ -70,6 +70,7 @@ const fragmentShader = /* glsl */ `
   uniform vec2  uRingY;          // a thin ring where two liquids meet: centre and half-thickness of the band (half-thickness 0: none)
   uniform vec3  uRingAbsorb;     // α per RGB channel of the ring, per scene unit of path, on top of whatever liquid it sits in
   uniform float uSurfaceView;    // 1: the floor and the far wall are seen THROUGH THE SURFACE (see main), 0: the original look
+  uniform float uMinPath;        // the shortest path a colour is judged through (a shallow flask on a white tile); 0: the chord alone
   uniform vec3  uRoom;           // radiance of the room behind the vessel
 
   float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -110,6 +111,9 @@ const fragmentShader = /* glsl */ `
       bool farWall = dot(vLocal.xz, d.xz) > 0.0;
       if (floorish || farWall) path = d.y < -1e-3 ? max(0.0, (uTopY - vLocal.y) / -d.y) : 0.0;
     }
+
+    /* Light that reaches the eye from a shallow flask has crossed it, bounced off the tile under it and crossed it again: never less than this. */
+    path = max(path, uMinPath);
 
     /* Stirring and mixing stir the optical path itself. */
     float cell = noise(vLocal * vec3(34.0, 22.0, 34.0) + vec3(0.0, -uTime * (0.3 + 2.0 * uAgitation), 0.0));
@@ -184,6 +188,7 @@ export const LiquidMaterial = shaderMaterial(
     uRingY: new THREE.Vector2(0, 0),
     uRingAbsorb: new THREE.Vector3(0, 0, 0),
     uSurfaceView: 0,
+    uMinPath: 0,
     uRoom: new THREE.Color(0.96, 0.97, 1.0),
   },
   vertexShader,
@@ -208,6 +213,7 @@ extend({ LiquidMaterial });
  *   layerY [lo,hi]   a band (object-space y) filled by a second, immiscible liquid with absorption layerAbsorb [r,g,b]; [0,0] = none
  *   ringY [y,half]   a thin band centred at y, with absorption ringAbsorb [r,g,b] on top of the liquid it is in (the ring where two liquids meet); half 0 = none
  *   surfaceView 0|1  1 = colour the floor and the far wall by the liquid above them (shallow pools seen from above); 0 = the original look
+ *   minPath n        never colour a path shorter than this (scene units): a titration flask must show the colour it is judged by
  */
 export function setLiquid(mat, p) {
   if (!mat) return;
@@ -223,6 +229,7 @@ export function setLiquid(mat, p) {
   if (p.schlieren !== undefined) u.uSchlieren.value = p.schlieren;
   if (p.sparkle !== undefined) u.uSparkle.value = p.sparkle;
   if (p.surfaceView !== undefined) u.uSurfaceView.value = p.surfaceView;
+  if (p.minPath !== undefined) u.uMinPath.value = p.minPath;
   if (p.layerY) u.uLayerY.value.set(p.layerY[0], p.layerY[1]);
   if (p.layerAbsorb) u.uLayerAbsorb.value.set(p.layerAbsorb[0], p.layerAbsorb[1], p.layerAbsorb[2]);
   if (p.ringY) u.uRingY.value.set(p.ringY[0], p.ringY[1]);

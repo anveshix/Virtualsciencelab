@@ -144,7 +144,7 @@ export function BeamScene({ useStore }) {
 
   return (
     <group>
-      <Studio benchRadius={7} shadowScale={10} benchColour="#171f2e" />
+      <Studio benchRadius={7} shadowScale={10} />
       {/* base, feet, column */}
       <mesh position={[0, BASE / 2, 0]}><boxGeometry args={[3.6, BASE, 1.5]} /><meshStandardMaterial color={DARK} roughness={0.6} metalness={0.3} /></mesh>
       {[-1.5, 1.5].map((x) => <mesh key={x} position={[x, 0.05, 0.55]}><cylinderGeometry args={[0.1, 0.12, 0.1, 24]} /><meshStandardMaterial color={STEEL} metalness={0.9} roughness={0.3} /></mesh>)}

@@ -9,7 +9,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Studio } from '../three/Studio.jsx';
-import { Vessel } from '../three/Vessel.jsx';
+import { Vessel, WhiteTile } from '../three/Vessel.jsx';
 import { Electrode } from '../three/PhApparatus.jsx';
 import { Burette, buretteLevel } from '../three/Burette.jsx';
 import { setLiquid } from '../three/LiquidMaterial.jsx';
@@ -38,7 +38,7 @@ export function TitrationScene({ useStore }) {
 
     setLiquid(burette.current, { time: t, absorb: clear, topY: buretteLevel(reading), meniscus: 0.012 });   // the walls climb above the bottom, which is the reading
     const topY = heightAtVolume(FLASK, V);
-    setLiquid(flask.current, { time: t, absorb: sceneAbsorption(s.world.colour.linear, FLASK_PATH_CM), topY });
+    setLiquid(flask.current, { time: t, absorb: sceneAbsorption(s.world.colour.linear, FLASK_PATH_CM), minPath: FLASK_PATH_CM / 10, topY });
 
     const gained = s.delivered - anim.last; anim.last = s.delivered;
     if (gained > 0 && s.stopcock !== 'open') { if (gained < 0.3) anim.dropT = 0; else anim.streamT = 0.7; }
@@ -88,7 +88,8 @@ export function TitrationScene({ useStore }) {
         <mesh ref={bar} position={[0, 0.004, 0]}><boxGeometry args={[0.34, 0.006, 0.05]} /><meshStandardMaterial color="#e2e8f0" roughness={0.4} /></mesh>
         <mesh ref={led} position={[0.46, -0.04, 0.2]}><sphereGeometry args={[0.018, 12, 12]} /><meshStandardMaterial color="#22c55e" emissive="#22c55e" emissiveIntensity={0.05} /></mesh>
       </group>
-      <Vessel profile={FLASK} liquidRef={flask} position={[FLASK_X, 0, 0]} />
+      <WhiteTile position={[FLASK_X, 0.001, 0]} />
+      <Vessel profile={FLASK} liquidRef={flask} probe="flask" position={[FLASK_X, 0.004, 0]} />
       <mesh ref={plume} position={[FLASK_X, 0.5, 0]} visible={false}><sphereGeometry args={[1, 18, 14]} /><meshBasicMaterial transparent opacity={0.4} depthWrite={false} /></mesh>
       <mesh position={[-0.5, 0.01, -0.1]}><boxGeometry args={[0.6, 0.02, 0.4]} /><meshStandardMaterial color="#202a3b" roughness={0.45} metalness={0.5} /></mesh>
       <mesh position={[-0.7, 1.95, -0.1]}><cylinderGeometry args={[0.014, 0.014, 3.9, 12]} /><meshStandardMaterial color="#94a3b8" roughness={0.3} metalness={0.7} /></mesh>

@@ -74,7 +74,7 @@ export function VernierScene({ cfg, useStore }) {
 
   return (
     <group position={[-0.3, 0.0, 0]}>
-      <Studio benchRadius={7} shadowScale={10} benchColour="#171f2e" />
+      <Studio benchRadius={7} shadowScale={10} />
       <group ref={pan}><group position={[0, 1.05, 0]}>
         {/* The beam, with the main scale ruled on its face; the fixed jaws at x = 0 (the scale's zero). */}
         <mesh position={[(BEAM / 2 - 2.5) * UV, 12 * UV, 0]}><boxGeometry args={[(BEAM + 5) * UV, 24 * UV, 3 * UV]} /><meshStandardMaterial color={STEEL} metalness={0.55} roughness={0.42} /></mesh>
@@ -135,7 +135,7 @@ export function ScrewScene({ cfg, useStore }) {
 
   return (
     <group position={[-0.3, 0, 0]}>
-      <Studio benchRadius={7} shadowScale={10} benchColour="#171f2e" />
+      <Studio benchRadius={7} shadowScale={10} />
       <group position={[0, 1.2, 0]}>
         {/* The frame, the anvil, the sleeve with its scale, the thimble with its. */}
         <mesh geometry={frameGeo} position={[13 * US, 0, 0]} rotation-z={Math.PI} scale={[1, 1, 1.8]}><meshStandardMaterial color="#2a3342" metalness={0.45} roughness={0.5} /></mesh>

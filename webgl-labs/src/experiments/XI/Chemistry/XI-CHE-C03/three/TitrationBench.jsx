@@ -11,7 +11,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Studio } from '../../../../../shared/three/Studio.jsx';
-import { Vessel } from '../../../../../shared/three/Vessel.jsx';
+import { Vessel, WhiteTile } from '../../../../../shared/three/Vessel.jsx';
 import { Electrode } from '../../../../../shared/three/PhApparatus.jsx';
 import { Burette, buretteLevel } from '../../../../../shared/three/Burette.jsx';
 import { setLiquid } from '../../../../../shared/three/LiquidMaterial.jsx';
@@ -44,7 +44,7 @@ export function TitrationBench() {
     /* The flask. */
     const V = Math.min(flaskVolume(s), 240);
     const topY = heightAtVolume(FLASK, V);
-    setLiquid(flask.current, { time: t, absorb: sceneAbsorption(s.world.colour.linear, FLASK_PATH_CM), topY });
+    setLiquid(flask.current, { time: t, absorb: sceneAbsorption(s.world.colour.linear, FLASK_PATH_CM), minPath: FLASK_PATH_CM / 10, topY });
 
     /* Titrant leaving the burette: a stream while the tap is open, a drop for a drop. */
     const gained = s.delivered - anim.last; anim.last = s.delivered;
@@ -114,7 +114,8 @@ export function TitrationBench() {
         </mesh>
       </group>
 
-      <Vessel profile={FLASK} liquidRef={flask} position={[FLASK_X, 0, 0]} />
+      <WhiteTile position={[FLASK_X, 0.001, 0]} />
+      <Vessel profile={FLASK} liquidRef={flask} probe="flask" position={[FLASK_X, 0.004, 0]} />
 
       {/* The cloud under the tip. */}
       <mesh ref={plume} position={[FLASK_X, 0.5, 0]} visible={false}>

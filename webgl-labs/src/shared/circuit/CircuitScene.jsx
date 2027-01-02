@@ -11,6 +11,7 @@ import { KINDS, postWorld, postsOf, nodeName } from './parts.js';
 import { FACE, paintFace } from './dial.js';
 import { angleOf } from './meters.js';
 import { HOUSEHOLD_VIEWS } from './HouseholdViews.jsx';
+import { CurrentFlow } from './CurrentFlow.jsx';
 
 const BRASS = '#c9a24a'; const STEEL = '#b4bcc8'; const DARK = '#1b2330';
 const LEAD_COLOURS = ['#2563eb', '#16a34a', '#eab308', '#e5e7eb', '#a855f7', '#f97316'];
@@ -451,14 +452,16 @@ const VIEWS = { ...HOUSEHOLD_VIEWS, acsource: AcSourceView, inductor: InductorVi
 
 /* ── The leads ───────────────────────────────────────────────────────────────────────────────── */
 
+/** The path a lead takes between its two posts: up out of one, drooping across, down into the other. */
+function leadCurve(lead, defs, index) {
+  const at = (name) => { const dot = name.indexOf('.'); const d = defs.find((x) => x.id === name.slice(0, dot)); const p = postWorld(d, name.slice(dot + 1)); return new THREE.Vector3(p[0], p[1], p[2]); };
+  const a = at(lead.a); const b = at(lead.b); const m = a.clone().lerp(b, 0.5); const span = a.distanceTo(b);
+  const lift = 0.12 + 0.18 * span; const off = ((index % 5) - 2) * 0.06; const up = (p, h) => p.clone().add(new THREE.Vector3(0, h, 0));
+  return new THREE.CatmullRomCurve3([up(a, 0.03), up(a, 0.12), up(m, lift).add(new THREE.Vector3(0, 0, off)), up(b, 0.12), up(b, 0.03)]);
+}
+
 function LeadTube({ lead, defs, index }) {
-  const geo = useMemo(() => {
-    const at = (name) => { const dot = name.indexOf('.'); const d = defs.find((x) => x.id === name.slice(0, dot)); const p = postWorld(d, name.slice(dot + 1)); return new THREE.Vector3(p[0], p[1], p[2]); };
-    const a = at(lead.a); const b = at(lead.b); const m = a.clone().lerp(b, 0.5); const span = a.distanceTo(b);
-    const lift = 0.12 + 0.18 * span; const off = ((index % 5) - 2) * 0.06; const up = (p, h) => p.clone().add(new THREE.Vector3(0, h, 0));
-    const curve = new THREE.CatmullRomCurve3([up(a, 0.03), up(a, 0.12), up(m, lift).add(new THREE.Vector3(0, 0, off)), up(b, 0.12), up(b, 0.03)]);
-    return new THREE.TubeGeometry(curve, 40, 0.013, 8, false);
-  }, [lead.a, lead.b, index, defs]);
+  const geo = useMemo(() => new THREE.TubeGeometry(leadCurve(lead, defs, index), 40, 0.013, 8, false), [lead.a, lead.b, index, defs]);
   const plus = lead.a.endsWith('.+') || lead.b.endsWith('.+'); const minus = lead.a.endsWith('.-') || lead.b.endsWith('.-');
   const colour = plus && !minus ? '#dc2626' : minus && !plus ? '#18181b' : LEAD_COLOURS[lead.id % LEAD_COLOURS.length];
   return <mesh geometry={geo} castShadow><meshStandardMaterial color={colour} roughness={0.55} /></mesh>;
@@ -491,10 +494,10 @@ function ScreenProbe({ defs }) {
 
 /* ── The bench ───────────────────────────────────────────────────────────────────────────────── */
 
-export function CircuitScene({ useStore, defs, children, table = [6.0, 3.6] }) {
+export function CircuitScene({ useStore, defs, children, table = [6.0, 3.6], flow = true }) {
   return (
     <>
-      <Studio benchRadius={6} shadowScale={8} benchColour="#0d1522" />
+      <Studio benchRadius={6} shadowScale={8} />
       <mesh position={[0, -0.0185, 0.0]} receiveShadow><boxGeometry args={[table[0], 0.04, table[1]]} /><meshStandardMaterial color="#7c8596" roughness={0.78} metalness={0.04} /></mesh>
       {defs.map((d) => {
         const View = VIEWS[d.kind];
@@ -506,6 +509,7 @@ export function CircuitScene({ useStore, defs, children, table = [6.0, 3.6] }) {
         );
       })}
       <Leads useStore={useStore} defs={defs} />
+      {flow ? <CurrentFlow useStore={useStore} defs={defs} curveOf={leadCurve} /> : null}
       <ScreenProbe defs={defs} />
       {children}
     </>

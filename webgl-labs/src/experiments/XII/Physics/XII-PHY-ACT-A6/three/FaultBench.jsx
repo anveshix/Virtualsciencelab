@@ -4,7 +4,8 @@ import { useFaults } from '../engine/useFaults.js';
 import { DEFS } from '../engine/faults.js';
 
 export function FaultBench() {
-  return <CircuitScene useStore={useFaults} defs={DEFS} />;
+  /* No current dots here: finding where the current stops IS the experiment. */
+  return <CircuitScene useStore={useFaults} defs={DEFS} flow={false} />;
 }
 
 export default FaultBench;

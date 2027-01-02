@@ -124,7 +124,7 @@ export function Rays({ useStore }) {
 export function StandScene({ useStore }) {
   return (
     <>
-      <Studio benchRadius={4.4} shadowScale={9} benchColour="#161e33" />
+      <Studio benchRadius={4.4} shadowScale={9} />
       <Dish useStore={useStore} />
       <StandUnit useStore={useStore} />
       <Ghost useStore={useStore} />

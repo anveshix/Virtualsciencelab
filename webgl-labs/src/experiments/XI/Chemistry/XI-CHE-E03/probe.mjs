@@ -20,6 +20,9 @@ export default async function scenario(kit) {
   await kit.option('stirrer', 'on');
   const start = await hexOf(kit, 'flask-colour');
   kit.check(pinkness(start) > 60, `phenolphthalein in the base is pink (${start})`);
+  /* The colour IS the reading, so the flask on the bench has to show it, not only the swatch. */
+  const [r, g, b] = await kit.pixels('flask');
+  kit.check(r - g > 30 && b > g, `and the flask itself is seen to be pink (rgb ${r}, ${g}, ${b})`);
 
   /* Fifteen mL in lumps, then into the last few. */
   for (let i = 0; i < 3; i += 1) { await kit.action('add-5'); await mixed(kit); }

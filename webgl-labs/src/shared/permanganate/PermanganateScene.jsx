@@ -35,7 +35,7 @@ export function PermanganateScene({ useStore }) {
 
     setLiquid(burette.current, { time: t, absorb: clear, topY: buretteLevel(reading), meniscus: (RIM_ML * BURETTE_H) / 50 });   // the rim stands this far above the level
     const topY = heightAtVolume(FLASK, Math.min(s.world.V, 240));
-    setLiquid(flask.current, { time: t, absorb: sceneAbsorption(s.world.colour.linear, FLASK_PATH_CM), topY });
+    setLiquid(flask.current, { time: t, absorb: sceneAbsorption(s.world.colour.linear, FLASK_PATH_CM), minPath: FLASK_PATH_CM / 10, topY });
 
     const gained = s.delivered - anim.last; anim.last = s.delivered;
     if (gained > 0 && s.stopcock !== 'open') { if (gained < 0.3) anim.dropT = 0; else anim.streamT = 0.7; }
@@ -82,13 +82,13 @@ export function PermanganateScene({ useStore }) {
     <group>
       <Studio benchRadius={5} shadowScale={8} />
       {/* The hot plate and stirrer. */}
-      <mesh position={[0, -0.06, 0]}><boxGeometry args={[1.2, 0.12, 0.95]} /><meshStandardMaterial color="#1c2433" roughness={0.5} metalness={0.4} /></mesh>
+      <mesh position={[0, -0.06, 0]}><boxGeometry args={[1.2, 0.12, 0.95]} /><meshStandardMaterial color="#d6dae1" roughness={0.45} metalness={0.05} /></mesh>   {/* a white ceramic top: the colour is judged against it */}
       <mesh ref={ring} position={[0, 0.002, 0]} rotation-x={-Math.PI / 2}>
         <ringGeometry args={[0.2, 0.38, 48]} /><meshStandardMaterial color="#3b2a22" emissive="#f97316" emissiveIntensity={0} roughness={0.7} />
       </mesh>
       <mesh ref={bar} position={[0, 0.012, 0]}><boxGeometry args={[0.3, 0.012, 0.05]} /><meshStandardMaterial color="#e2e8f0" roughness={0.4} /></mesh>
       <mesh ref={led} position={[0.5, -0.04, 0.4]}><sphereGeometry args={[0.018, 12, 12]} /><meshStandardMaterial color="#22c55e" emissive="#22c55e" emissiveIntensity={0.05} /></mesh>
-      <Vessel profile={FLASK} liquidRef={flask} position={[0, 0.02, 0]} />
+      <Vessel profile={FLASK} liquidRef={flask} probe="flask" position={[0, 0.02, 0]} />
       <mesh ref={plume} position={[0, 0.5, 0]} visible={false}><sphereGeometry args={[1, 18, 14]} /><meshBasicMaterial transparent opacity={0.4} depthWrite={false} /></mesh>
       <Thermometer getC={() => useStore.getState().tempC} min={0} max={110} length={0.95} position={[-0.05, 0.14, 0.04]} rotation-z={-0.15} />
       {/* The stand and clamp. */}

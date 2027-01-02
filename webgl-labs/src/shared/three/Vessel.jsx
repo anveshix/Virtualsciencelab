@@ -21,7 +21,7 @@ const lathe = (points, segments) => new THREE.LatheGeometry(
   points.map(([r, y]) => new THREE.Vector2(Math.max(r, 1e-4), y)), segments,
 );
 
-export function Vessel({ profile, wall = 0.012, liquidRef, segments = 60, rim = true, children, ...group }) {
+export function Vessel({ profile, wall = 0.012, liquidRef, segments = 60, rim = true, probe, children, ...group }) {
   const inner = useMemo(() => lathe(profile.map(([r, y]) => [r * 0.985, y]), segments), [profile, segments]);
   const outer = useMemo(() => lathe(outerProfile(profile, wall), segments), [profile, wall, segments]);
   const top = profile[profile.length - 1];
@@ -31,7 +31,7 @@ export function Vessel({ profile, wall = 0.012, liquidRef, segments = 60, rim = 
       {/* Liquid first, so the glass has something to refract. DoubleSide because
           the lathe's winding decides which face is "front", and an invisible
           liquid is a far worse failure than a redundant back face. */}
-      <mesh geometry={inner}>
+      <mesh geometry={inner} userData={probe ? { probe } : undefined}>
         <liquidMaterial ref={liquidRef} side={THREE.DoubleSide} />
       </mesh>
       {children}
@@ -43,6 +43,16 @@ export function Vessel({ profile, wall = 0.012, liquidRef, segments = 60, rim = 
         </mesh>
       ) : null}
     </group>
+  );
+}
+
+/** The glazed white tile a titration flask stands on, so the colour is judged against white. */
+export function WhiteTile({ radius = 0.46, ...mesh }) {
+  return (
+    <mesh rotation-x={-Math.PI / 2} {...mesh}>
+      <circleGeometry args={[radius, 48]} />
+      <meshStandardMaterial color="#e8eaee" roughness={0.45} />
+    </mesh>
   );
 }
 

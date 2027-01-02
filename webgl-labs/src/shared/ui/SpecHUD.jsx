@@ -302,7 +302,7 @@ export function SpecHUD({ spec }) {
        breakpoint the column scrolls instead. */
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-4 overflow-y-auto p-4 md:p-6">
       <div className="flex flex-col items-start gap-4 md:flex-row md:justify-center xl:justify-between">
-        <div className="pointer-events-auto w-full max-w-[23rem]">
+        <div className="pointer-events-auto w-full max-w-[23rem] xl:max-w-[21rem] 2xl:max-w-[23rem]">
           <div className={`${GLASS} p-4`}>
             <div className="mb-3 flex items-baseline justify-between">
               <h2 className="text-sm font-semibold tracking-tight text-slate-100">Bench</h2>
@@ -316,11 +316,11 @@ export function SpecHUD({ spec }) {
 
         <header className="pointer-events-none hidden select-none text-right xl:block">
           {/* Two lines and one: taller than this and the title lies over the top of a tall apparatus. */}
-          <h1 className="line-clamp-2 text-base font-semibold leading-tight tracking-tight text-slate-100">{spec.title}</h1>
-          <p className="line-clamp-1 text-[11px] text-slate-400">{spec.subtitle}</p>
+          <h1 className="line-clamp-2 text-base font-semibold leading-tight tracking-tight text-white drop-shadow">{spec.title}</h1>
+          <p className="line-clamp-1 text-[11px] text-slate-300 drop-shadow">{spec.subtitle}</p>
         </header>
 
-        <div className="pointer-events-auto w-full max-w-[23rem]">
+        <div className="pointer-events-auto w-full max-w-[23rem] xl:max-w-[21rem] 2xl:max-w-[23rem]">
           <div className={`${GLASS} p-4`}>
             <Status spec={spec} />
             {spec.instruments.map((c) => <Instrument key={c.id} c={c} useStore={useStore} />)}

@@ -8,6 +8,8 @@ import { ACESFilmicToneMapping, SRGBColorSpace } from 'three';
 import { exposeForProbe } from '../../../../shared/probe.js';
 import { BenchStage } from '../../../../shared/ui/BenchStage.jsx';
 import { FitView } from '../../../../shared/three/FitView.jsx';
+import { Realism } from '../../../../shared/three/Realism.jsx';
+import { Backdrop } from '../../../../shared/three/Backdrop.jsx';
 import { useBoilingPointEngine } from './engine/useBoilingPointEngine.js';
 import { SiwoloboffSimulation } from './three/SiwoloboffSimulation.jsx';
 import { BoilingPointHUD } from './ui/BoilingPointHUD.jsx';
@@ -31,7 +33,7 @@ export default function BoilingPointLab() {
           gl.outputColorSpace = SRGBColorSpace;
         }}
       >
-        <color attach="background" args={['#070b14']} />
+        <Backdrop base="#070b14" />
         <fog attach="fog" args={['#070b14', 5, 16]} />
         <PerspectiveCamera makeDefault position={[0.16, 0.18, 2.6]} fov={34} near={0.05} far={50} />
         <OrbitControls
@@ -42,6 +44,7 @@ export default function BoilingPointLab() {
         />
         <SiwoloboffSimulation />
         <FitView />
+        <Realism />
       </Canvas>
       )}
     />

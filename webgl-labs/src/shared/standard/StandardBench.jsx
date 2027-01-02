@@ -57,7 +57,7 @@ export function StandardBench({ useStore }) {
   const neckR = 0.0625;
   return (
     <group>
-      <Studio benchRadius={5} shadowScale={8} benchColour="#1a2333" />
+      <Studio benchRadius={5} shadowScale={8} />
       <group scale={0.78}>
         <BalanceBench useStore={useStore} slots={SLOTS} beam={false} />
 

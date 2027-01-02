@@ -28,7 +28,7 @@ function NeedleUnit({ useStore }) {
 export function ConvexLensScene({ useStore }) {
   return (
     <>
-      <Studio benchRadius={7.5} shadowScale={13} benchColour="#161e33" />
+      <Studio benchRadius={7.5} shadowScale={13} />
       <Rail />
       <LampUnit useStore={useStore} facing={1} />
       <WindowFar useStore={useStore} at={2} facing={1} turn={-0.6} />

@@ -99,7 +99,7 @@ export function LiquidLensBench() {
   const station = useLiquidLens((s) => s.station);
   return (
     <>
-      <Studio benchRadius={4.4} shadowScale={9} benchColour="#161e33" />
+      <Studio benchRadius={4.4} shadowScale={9} />
       {station === 'sphero' ? <group position={[-0.5, 0.25, 0]} scale={0.6}><SpherometerScene useStore={useLiquidLens} studio={false} /></group> : <NeedleBench useStore={useLiquidLens} />}
     </>
   );

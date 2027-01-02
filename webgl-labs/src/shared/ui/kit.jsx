@@ -15,7 +15,7 @@ import { pickOption } from './pickOption.js';
 import { memo, useMemo } from 'react';
 import { motion } from 'framer-motion';
 
-export const GLASS = 'rounded-2xl border border-white/10 bg-white/[0.06] backdrop-blur-xl shadow-2xl shadow-black/40';
+export const GLASS = 'rounded-2xl border border-white/10 bg-slate-950/80 backdrop-blur-xl shadow-2xl shadow-black/40';
 
 /* Numbers: NaN and null show an em dash, because "NaN" on a student's screen is
    the interface announcing that it does not know what it is doing. */

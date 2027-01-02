@@ -16,6 +16,8 @@ body {
 /* Wide screens: the notebook waits below the fold, only its heading showing, so it never buries the bottom of the bench. */
 @media (min-width: 1280px) {
   .bench-hud > div > div:first-child { min-height: calc(100dvh - 6rem); flex-shrink: 0; }
+  /* "Bigger view": the panels keep their state, they are only out of the way. */
+  html[data-view="focus"] .bench-hud { visibility: hidden; }
 }
 @media (max-width: 1279.98px) {
   .bench-stage { display: flex; flex-direction: column; }

@@ -224,7 +224,7 @@ export function Rays({ useStore }) {
 export function OpticsScene({ useStore }) {
   return (
     <>
-      <Studio benchRadius={7} shadowScale={12} benchColour="#161e33" />
+      <Studio benchRadius={7} shadowScale={12} />
       <Rail />
       <MirrorUnit useStore={useStore} />
       <LampUnit useStore={useStore} />

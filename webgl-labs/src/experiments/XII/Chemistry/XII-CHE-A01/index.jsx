@@ -10,6 +10,7 @@ import { LabHUD } from './ui/LabHUD.jsx';
 import { exposeForProbe } from '../../../../shared/probe.js';
 import { BenchStage } from '../../../../shared/ui/BenchStage.jsx';
 import { FitView } from '../../../../shared/three/FitView.jsx';
+import { Realism } from '../../../../shared/three/Realism.jsx';
 import { useChemistryEngine } from './engine/useChemistryEngine.js';
 
 /* Opt-in only: /?probe=1#/XII-CHE-A01 */
@@ -52,6 +53,7 @@ export default function SurfaceChemistryLab() {
         />
         <BeakerSimulation />
         <FitView />
+        <Realism />
       </Canvas>
       )}
     />

@@ -27,13 +27,13 @@
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Environment, Lightformer, ContactShadows } from '@react-three/drei';
 import { useMeltingPointEngine } from '../engine/useMeltingPointEngine.js';
 import { BATHS, THERMOMETERS } from '../engine/thermochemistry.js';
 import { BathShaderMaterial } from '../../../../../shared/three/BathShaderMaterial.jsx';
 import { INNER_GLASS, ORDER } from '../../../../../shared/three/seeThrough.js';
 import { CapillaryShaderMaterial } from './CapillaryShaderMaterial.jsx';
 import { FlameShaderMaterial } from '../../../../../shared/three/FlameShaderMaterial.jsx';
+import { Studio } from '../../../../../shared/three/Studio.jsx';
 
 void BathShaderMaterial; void CapillaryShaderMaterial; void FlameShaderMaterial;
 
@@ -171,24 +171,7 @@ export function ThieleTubeSimulation() {
 
   return (
     <group position={[0, -1.15, 0]}>
-      {/* A studio built in the scene. Nothing is fetched: the glass needs
-          something to refract and a school laptop on a filtered network should
-          not have to download an HDR to see it. */}
-      <Environment resolution={256} frames={1}>
-        <Lightformer form="rect" intensity={3.0} position={[0, 4.5, 3]} scale={[8, 8, 1]} />
-        <Lightformer form="rect" intensity={1.3} position={[-4, 2.4, 1]} scale={[4, 6, 1]} rotation-y={Math.PI / 2.3} />
-        <Lightformer form="rect" intensity={0.9} position={[4, 2.0, -1]} scale={[4, 6, 1]} rotation-y={-Math.PI / 2.3} />
-      </Environment>
-
-      <ambientLight intensity={0.42} />
-      <directionalLight position={[3, 5, 4]} intensity={1.15} castShadow shadow-mapSize={1024} />
-      <ContactShadows userData={{ scenery: true }} position={[0, 0.002, 0]} opacity={0.4} scale={7} blur={2.6} far={2} resolution={512} />
-
-      {/* Bench */}
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
-        <circleGeometry args={[4, 64]} />
-        <meshStandardMaterial color="#0c1322" roughness={0.88} metalness={0.04} />
-      </mesh>
+      <Studio benchRadius={4} shadowScale={7} />
 
       {/* ── The bath, drawn before the glass so the glass has it to refract ── */}
       <mesh geometry={stemOil} position={[0, STEM_BOTTOM, 0]} renderOrder={ORDER.bath} userData={{ probe: 'bath' }}>

@@ -17,11 +17,11 @@
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { Environment, Lightformer, ContactShadows } from '@react-three/drei';
 import { useCrystallisationEngine } from '../engine/useCrystallisationEngine.js';
 import { SOLUTES, COOLING } from '../engine/crystallisation.js';
 import { FlameShaderMaterial } from '../../../../../shared/three/FlameShaderMaterial.jsx';
 import { SolutionShaderMaterial } from './SolutionShaderMaterial.jsx';
+import { Studio } from '../../../../../shared/three/Studio.jsx';
 
 void FlameShaderMaterial; void SolutionShaderMaterial;
 
@@ -197,20 +197,7 @@ export function CrystallisationSimulation() {
 
   return (
     <group position={[0, -0.32, 0]}>
-      <Environment resolution={256} frames={1}>
-        <Lightformer form="rect" intensity={3.0} position={[0, 3.5, 2.5]} scale={[7, 7, 1]} />
-        <Lightformer form="rect" intensity={1.3} position={[-3, 1.6, 1]} scale={[4, 5, 1]} rotation-y={Math.PI / 2.3} />
-        <Lightformer form="rect" intensity={0.9} position={[3, 1.4, -1]} scale={[4, 5, 1]} rotation-y={-Math.PI / 2.3} />
-      </Environment>
-
-      <ambientLight intensity={0.45} />
-      <directionalLight position={[2.5, 4, 3]} intensity={1.15} castShadow shadow-mapSize={1024} />
-      <ContactShadows userData={{ scenery: true }} position={[0, 0.002, 0]} opacity={0.42} scale={4} blur={2.4} far={1.2} resolution={512} />
-
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
-        <circleGeometry args={[2.6, 64]} />
-        <meshStandardMaterial color="#0c1322" roughness={0.88} metalness={0.04} />
-      </mesh>
+      <Studio benchRadius={2.6} shadowScale={4} />
 
       {/* Tripod and gauze. */}
       <mesh position={[0, 0.30, 0]}>

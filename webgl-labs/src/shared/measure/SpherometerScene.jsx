@@ -91,7 +91,7 @@ export function SpherometerScene({ useStore, studio = true }) {
 
   return (
     <group>
-      {studio ? <Studio benchRadius={7} shadowScale={10} benchColour="#171f2e" /> : null}
+      {studio ? <Studio benchRadius={7} shadowScale={10} /> : null}
       <group position={[0, 12 * SC, 0]}>
         {/* The pedestal and the glass */}
         <mesh position={[0, -10 * SC, 0]}><cylinderGeometry args={[60 * SC, 60 * SC, 4 * SC, 64]} /><meshStandardMaterial color="#222b3a" roughness={0.8} metalness={0.2} /></mesh>

@@ -41,8 +41,8 @@
  *      CuSO₄ anhydrous dissolution     −66.5   exothermic, water warms
  *      CuSO₄·5H₂O dissolution          +11.7   endothermic
  *      HCl + NaOH neutralisation       −57.1   the strong/strong value
- *      CH₃COOH + NaOH                  −50.6   weak acid: less exothermic
- *      NH₄OH + HCl                     −51.1   weak base: less exothermic
+ *      CH₃COOH + NaOH                  −55.4   weak acid: less exothermic
+ *      NH₄OH + HCl                     −51.5   weak base: less exothermic
  *      acetone + chloroform mixing     −1.9    per mole of mixture, equimolar
  *
  * The two copper sulphate figures are deliberately both present, because their
@@ -106,11 +106,11 @@ export const SOLUTES = {
 /** Acid and base pairs for the neutralisation experiment. */
 export const ACIDS = {
   hcl: { label: 'HCl', strong: true, ionisationKJ: 0 },
-  ch3cooh: { label: 'CH\u2083COOH', strong: false, ionisationKJ: 6.5 },
+  ch3cooh: { label: 'CH\u2083COOH', strong: false, ionisationKJ: 1.7 },
 };
 export const BASES = {
   naoh: { label: 'NaOH', strong: true, ionisationKJ: 0 },
-  nh4oh: { label: 'NH\u2084OH', strong: false, ionisationKJ: 6.0 },
+  nh4oh: { label: 'NH\u2084OH', strong: false, ionisationKJ: 5.6 },
 };
 
 /** The strong-acid / strong-base value that every such pair converges on. */

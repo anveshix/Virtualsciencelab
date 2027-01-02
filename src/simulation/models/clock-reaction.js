@@ -29,7 +29,8 @@ export const meta = {
 
 export const STOCK_KI_M = 0.1;
 export const STOCK_H2O2_M = 1.0;
-export const THIO_MM = 2.0; // fixed millimolar thiosulphate "clock" amount
+// Millimolar thiosulphate "clock" as mixed: enough that a run lasts long enough to be timed by hand (about 25 s at the default settings).
+export const THIO_MM = 10.0;
 export const R_GAS = 8.314;
 export const EA_JMOL = 42000;
 export const A_FACTOR = 4.2e5;

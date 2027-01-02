@@ -3,7 +3,7 @@
  * Strategy: precache the whole shell on install; cache-first at runtime so the
  * lab NEVER waits on a network. Navigation falls back to the cached index.
  */
-const VERSION = 'vlab-2026-27-v38';
+const VERSION = 'vlab-2026-27-v39';
 const SHELL = [
   "./",
   "index.html",

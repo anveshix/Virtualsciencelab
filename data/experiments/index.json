@@ -152,7 +152,7 @@
     "chapter": "Unit 6: Equilibrium — Chemical Equilibrium (Le Chatelier's Principle)"
    },
    "vivaCount": 3,
-   "procedureCount": 6
+   "procedureCount": 7
   },
   {
    "id": "XI-CHE-D02",
@@ -171,7 +171,7 @@
     "chapter": "Unit 6: Equilibrium — Chemical Equilibrium (Le Chatelier's Principle)"
    },
    "vivaCount": 3,
-   "procedureCount": 5
+   "procedureCount": 6
   },
   {
    "id": "XI-CHE-E01",
@@ -186,7 +186,7 @@
     "section": "E",
     "serial": 1,
     "kind": "experiment",
-    "unit": "Unit 6: Equilibrium",
+    "unit": "Unit 1: Some Basic Concepts of Chemistry",
     "chapter": "Unit 1: Some Basic Concepts of Chemistry"
    },
    "vivaCount": 3,
@@ -205,7 +205,7 @@
     "section": "E",
     "serial": 2,
     "kind": "experiment",
-    "unit": "Unit 6: Equilibrium",
+    "unit": "Unit 1: Some Basic Concepts of Chemistry",
     "chapter": "Unit 1: Some Basic Concepts of Chemistry"
    },
    "vivaCount": 3,
@@ -219,7 +219,7 @@
    "contentStatus": "published",
    "title": "Volumetric analysis: strength of NaOH by titration with oxalic acid",
    "shortTitle": "Acid-Base Titration",
-   "objective0": "To prepare a standard solution of oxalic acid.",
+   "objective0": "Prepare a standard oxalic acid solution.",
    "curriculumMapping": {
     "section": "E",
     "serial": 3,
@@ -228,7 +228,7 @@
     "chapter": "Unit 6: Equilibrium — Acids, Bases and Salts"
    },
    "vivaCount": 10,
-   "procedureCount": 10
+   "procedureCount": 5
   },
   {
    "id": "XI-CHE-E04",
@@ -243,7 +243,7 @@
     "section": "E",
     "serial": 4,
     "kind": "experiment",
-    "unit": "Unit 6: Equilibrium",
+    "unit": "Unit 1: Some Basic Concepts of Chemistry",
     "chapter": "Unit 1: Some Basic Concepts of Chemistry"
    },
    "vivaCount": 3,

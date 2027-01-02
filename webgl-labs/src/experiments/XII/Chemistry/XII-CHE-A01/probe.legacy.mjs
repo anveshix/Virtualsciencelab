@@ -204,7 +204,7 @@ check(peakTyndall > 2, `the Tyndall beam brightens as flocs form (peak ×${peakT
    not on a stopwatch. */
 await page.getByRole('button', { name: '×100' }).click();
 let settled = 0;
-for (let i = 0; i < 80 && settled < 60; i += 1) {
+for (let i = 0; i < 80 && settled <= 60; i += 1) {
   await page.waitForTimeout(100);
   settled = num(await panel(page), 'Settled') || 0;
 }

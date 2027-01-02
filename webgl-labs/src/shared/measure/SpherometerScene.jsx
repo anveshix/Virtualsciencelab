@@ -25,15 +25,16 @@ function useCanvas(w, h, draw, deps) {
   }, deps);
 }
 
-export function SpherometerScene({ useStore }) {
+export function SpherometerScene({ useStore, studio = true }) {
   const body = useRef(); const screw = useRef(); const disc = useRef(); const tilt = useRef(); const screwTop = useRef();
   const instrument = useStore((s) => s.instrument);
   const surface = useStore((s) => s.surface);
   const sp = viewOfSphero(useStore.getState()).sp;
   const R_LEG = legMean(instrument) / Math.sqrt(3);
   const Z0 = BODIES[instrument].Z0;
-  const surf = SURFACES[surface];
-  const rimMm = 52;
+  const surfaces = useStore((s) => s.surfaces);
+  const surf = (surfaces ?? SURFACES)[surface];
+  const rimMm = surf.rim ?? 52;                      // a surface that is a particular thing (a lens) has its own size
 
   /* The disc: n divisions round its edge, numbered. */
   const discTex = useCanvas(1024, 96, (g, w, h) => {
@@ -58,6 +59,12 @@ export function SpherometerScene({ useStore }) {
     if (!surf.sign) return -4 * SC;
     const h = sagitta(surf, R_LEG);
     return surf.sign > 0 ? (h - surf.R) * SC : (surf.R - h) * SC;
+  }, [surf, R_LEG]);
+  /* The body under a surface with its own rim (a lens face): a short drum from the pedestal to the rim of the cap. */
+  const drum = useMemo(() => {
+    if (!surf.rim || surf.sign <= 0) return null;
+    const top = sagitta(surf, R_LEG) - (surf.R - Math.sqrt(surf.R * surf.R - surf.rim * surf.rim));
+    return { r: surf.rim * SC, h: (top + 8) * SC, y: ((top - 8) / 2) * SC };
   }, [surf, R_LEG]);
 
   const legAngles = [Math.PI / 2, Math.PI / 2 + (2 * Math.PI) / 3, Math.PI / 2 + (4 * Math.PI) / 3];
@@ -84,13 +91,14 @@ export function SpherometerScene({ useStore }) {
 
   return (
     <group>
-      <Studio benchRadius={7} shadowScale={10} benchColour="#171f2e" />
+      {studio ? <Studio benchRadius={7} shadowScale={10} benchColour="#171f2e" /> : null}
       <group position={[0, 12 * SC, 0]}>
         {/* The pedestal and the glass */}
         <mesh position={[0, -10 * SC, 0]}><cylinderGeometry args={[60 * SC, 60 * SC, 4 * SC, 64]} /><meshStandardMaterial color="#222b3a" roughness={0.8} metalness={0.2} /></mesh>
         <mesh geometry={surfaceGeo} position={[0, surfaceY, 0]}>
           <meshPhysicalMaterial color="#cfe8f2" transparent opacity={0.34} roughness={0.04} metalness={0} clearcoat={1} side={THREE.DoubleSide} />
         </mesh>
+        {drum ? <mesh position={[0, drum.y, 0]}><cylinderGeometry args={[drum.r, drum.r, drum.h, 64, 1, true]} /><meshPhysicalMaterial color="#cfe8f2" transparent opacity={0.28} roughness={0.08} side={THREE.DoubleSide} depthWrite={false} /></mesh> : null}
         {/* The instrument, rocking about the plane of its legs */}
         <group ref={tilt}>
           <group ref={body}>

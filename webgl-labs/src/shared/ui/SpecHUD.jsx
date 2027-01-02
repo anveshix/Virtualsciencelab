@@ -14,6 +14,8 @@
  *   instruments   [ Instrument ]    right panel, in order
  *   table         { columns: [[key, label]], select?: (s) => rows, clear?: 'clearLog',
  *                   csv?: 'name.csv', empty: 'text shown before the first reading' }
+ *                 A bench with two notebooks may give any of columns, clear, csv, empty
+ *                 as (s) => value; columns must be one of a few constant arrays.
  *
  * ── Control ───────────────────────────────────────────────────────────────────
  *   every control: id (unique), when?: (s) => bool, disabled?: (s) => bool,
@@ -50,6 +52,7 @@ import { memo, useMemo } from 'react';
 import {
   GLASS, Field, Segmented, Select, Slider, Readout, Action, StatusCard, Plot, ObservationTable, num,
 } from './kit.jsx';
+import { splitGreek } from './greek.js';
 
 const resolve = (x, s) => (typeof x === 'function' ? x(s) : x);
 
@@ -245,7 +248,7 @@ function PlotInstrument({ c, useStore }) {
   const series = useStore(c.series);
   return (
     <div className="mb-3">
-      {c.title ? <div className="mb-1 text-[10px] uppercase tracking-wider text-slate-500">{c.title}</div> : null}
+      {c.title ? <div className="mb-1 text-[10px] uppercase tracking-wider text-slate-500">{splitGreek(c.title).map((part, i) => (i % 2 ? <span key={i} className="normal-case">{part}</span> : part))}</div> : null}
       <Plot series={series} xLabel={c.xLabel} yLabel={c.yLabel} xDomain={c.xDomain} yDomain={c.yDomain} height={c.height} />
     </div>
   );
@@ -278,10 +281,14 @@ function TablePanel({ spec }) {
   const useStore = spec.store;
   const t = spec.table;
   const rows = useStore(t.select ?? ((s) => s.log));
+  const columns = useValue(useStore, t.columns);
+  const csv = useValue(useStore, t.csv);
+  const empty = useValue(useStore, t.empty);
+  const clear = useValue(useStore, t.clear);
   return (
     <ObservationTable
-      columns={t.columns} rows={rows} csvName={t.csv} empty={t.empty}
-      onClear={() => call(useStore, t.clear ?? 'clearLog')}
+      columns={columns} rows={rows} csvName={csv} empty={empty}
+      onClear={() => call(useStore, clear ?? 'clearLog')}
     />
   );
 }

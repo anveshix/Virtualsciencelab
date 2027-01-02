@@ -68,7 +68,7 @@ function Dish({ useStore }) {
 }
 
 /** A needle lying along x, its tip at x = 0 pointing +x (or, for the ghost, the other way), with `len` of body. */
-function Needle({ len, tint, ghost = false, flip = false }) {
+export function Needle({ len, tint, ghost = false, flip = false }) {
   const body = c(len - 1.2);
   return (
     <group scale-x={flip ? -1 : 1}>
@@ -78,7 +78,8 @@ function Needle({ len, tint, ghost = false, flip = false }) {
   );
 }
 
-function StandUnit({ useStore }) {
+/** Reads tipH, clamp, slide and d.cen from the store: any bench with a needle in a clamp over something at POLE_Y can use it. */
+export function StandUnit({ useStore }) {
   const h = useStore((s) => s.tipH); const mark = useStore((s) => s.clamp); const lateral = useStore((s) => s.slide - s.d.cen);
   const scale = useCanvasTexture(64, TOP * PPCM, paintStandScale, []);
   const yTip = POLE_Y + h; const zero = yTip - mark;                    // the scale's zero: the reading at the index line less the reading's height above it
@@ -95,21 +96,22 @@ function StandUnit({ useStore }) {
 }
 
 /** What the tip's image looks like: the needle's own picture, inverted, with its tip at the image of the tip. */
-function Ghost({ useStore }) {
+export function Ghost({ useStore, which = 'focus', tint = '#fde68a' }) {
   const vw = useStore((s) => s.vw);
-  if (!vw.real) return null;
-  const y = POLE_Y - vw.focus.x; const z = vw.focus.y; const k = Math.min(1.6, Math.abs(vw.scale));
+  const f = vw.real ? vw[which] : null;
+  if (!f) return null;
+  const y = POLE_Y - f.x; const z = f.y; const k = Math.min(1.6, Math.abs(vw.scale));
   if (y > 150 || y < POLE_Y) return null;
   return (
     <group position={[0, c(y), c(z)]}>
-      <Needle len={Math.max(4, NEEDLE_LEN * k)} tint="#fde68a" ghost flip />
+      <Needle len={Math.max(4, NEEDLE_LEN * k)} tint={tint} ghost flip />
       <mesh><sphereGeometry args={[c(0.22), 14, 10]} /><meshBasicMaterial color="#fff3b0" toneMapped={false} /></mesh>
     </group>
   );
 }
 
 const PATH = { in: { c: '#fcd34d', w: 1.6, o: 0.85 }, out: { c: '#fb923c', w: 2.1, o: 0.95 } };
-function Rays({ useStore }) {
+export function Rays({ useStore }) {
   const rays = useStore((s) => s.rays);
   if (!rays) return null;
   return (

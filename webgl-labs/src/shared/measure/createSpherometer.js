@@ -14,7 +14,7 @@ export const MAX_TRAVEL = 14;
 const PAIRS = ['ab', 'bc', 'ca'];
 
 export function viewOfSphero(s) {
-  const sp = SPHEROMETERS[s.instrument]; const surf = SURFACES[s.surface];
+  const sp = SPHEROMETERS[s.instrument]; const surf = (s.surfaces ?? SURFACES)[s.surface];     // a bench may bring its own surfaces
   const c = contactReading(s.instrument, surf);
   const lift = Math.max(0, s.y - c);
   const shift = (s.side * sp.backlash) / 2;
@@ -30,7 +30,7 @@ const sd = (a) => (a.length < 2 ? 0 : Math.sqrt(a.reduce((x, y) => x + (y - mean
 const r4 = (x) => Number(x.toFixed(4));
 
 /** What the notebook comes to: the mean reading on plane glass, the mean leg separation, and for each surface its sagitta and radius. */
-export function analyse(log) {
+export function analyse(log, surfaces = SURFACES) {
   const refs = log.filter((r) => r.kind === 'ref'); const legs = log.filter((r) => r.kind === 'leg'); const reads = log.filter((r) => r.kind === 'contact');
   const ref = refs.length ? mean(refs.map((r) => r.observed)) : null;
   const l = legs.length ? mean(legs.map((r) => r.length)) : null;
@@ -45,7 +45,7 @@ export function analyse(log) {
     const hs = rows.map((r) => Math.abs(r.observed - ref));
     const h = mean(hs); const lc = Math.max(...rows.map((r) => r.instLc)); const eH = Math.hypot(lc, sd(hs) / Math.sqrt(hs.length));
     const convex = mean(rows.map((r) => r.observed)) < ref;
-    const surf = SURFACES[id];
+    const surf = surfaces[id];
     summary.push({ label: `Sagitta h of the ${surf.short}`, value: h, unit: 'mm', dp: 3, err: eH, actual: Math.abs(contactReading(rows[0].instrument, surf) - BODIES[rows[0].instrument].Z0) });
     if (l !== null && h > 0) {
       const { main, correction, R } = radiusFrom(l, h);
@@ -64,15 +64,18 @@ export function analyse(log) {
   return { summary, notes, n: reads.length, ref, l, series };
 }
 
-const INITIAL = () => ({
+/** `keys`: a host store keeps the readings under other names, so that its own notebook does not collide with them. */
+const INITIAL = (keys = { log: 'log', analysis: 'analysis' }) => ({
   instrument: 'sp100', surface: 'plane', y: 0, side: -1, eye: 'centre',
   lcEntry: '', pitchEntry: '', nEntry: '', entry: { major: 0, minor: 0 },
   paper: false, pair: 'ab', rulerA: 0, rulerB: 0, pressSeq: 0,
-  log: [], analysis: { summary: [], notes: {}, n: 0, ref: null, l: null, series: [] }, message: null, acts: 0, revealed: false,
+  [keys.log]: [], [keys.analysis]: { summary: [], notes: {}, n: 0, ref: null, l: null, series: [] }, message: null, acts: 0, revealed: false,
 });
 
-export function createSpherometer() {
-  return create((set, get) => {
+/** The spherometer as a part of a store: its state and actions, for `create` here or to be spread into a bench that has more than a spherometer on it. `tag` adds fields to every row. */
+export function spheroSlice(set, get, { keys = { log: 'log', analysis: 'analysis' }, tag = () => ({}) } = {}) {
+    const LOG = keys.log; const AN = keys.analysis;
+    const book = (log, s) => ({ [LOG]: log, [AN]: analyse(log, s.surfaces ?? SURFACES) });
     const act = (patch, m = null) => set((s) => ({ ...patch, acts: s.acts + 1, message: m ? { ...m, at: s.acts + 1 } : null }));
     const move = (to) => set((s) => {
       const y = Math.max(0, Math.min(MAX_TRAVEL, to)); const dir = Math.sign(y - s.y);
@@ -83,10 +86,10 @@ export function createSpherometer() {
       const lc = Number(s.lcEntry) || sp.lc; const lcWrong = Math.abs(lc - sp.lc) > 1e-9;
       const observed = s.entry.major + s.entry.minor * lc;
       const misread = s.entry.major !== majorOf(v) || s.entry.minor !== minorOf(v);
-      const refs = s.log.filter((r) => r.kind === 'ref');
+      const refs = s[LOG].filter((r) => r.kind === 'ref');
       const h = kind === 'contact' && refs.length ? Math.abs(observed - mean(refs.map((r) => r.observed))) : null;
       const row = {
-        id: `${s.log.length}`, trial: s.log.length + 1, kind, surface: s.surface, instrument: s.instrument, label: kind === 'ref' ? 'plane glass (reference)' : SURFACES[s.surface].short,
+        ...tag(s), id: `${s[LOG].length}`, trial: s[LOG].length + 1, kind, surface: s.surface, instrument: s.instrument, label: kind === 'ref' ? 'plane glass (reference)' : (s.surfaces ?? SURFACES)[s.surface].short,
         major: s.entry.major, minor: s.entry.minor, lc: Number(lc.toFixed(4)), instLc: sp.lc, observed: r4(observed), h: h === null ? null : r4(h),
         misread, lcWrong, state: v.state, lift: r4(v.lift), clear: r4(v.clear),
       };
@@ -94,7 +97,7 @@ export function createSpherometer() {
       return { row, v };
     };
     return {
-      ...INITIAL(),
+      ...INITIAL(keys),
       setInstrument: (id) => act({ instrument: id, y: 0, side: -1, lcEntry: '', pitchEntry: '', nEntry: '', entry: { major: 0, minor: 0 }, paper: false, pair: 'ab', rulerA: 0, rulerB: 0 }),
       setSurface: (id) => act({ surface: id }),
       setScrew: (v) => move(Number(v)),
@@ -120,15 +123,15 @@ export function createSpherometer() {
       recordReference: () => set((s) => {
         if (s.surface !== 'plane') return { acts: s.acts + 1, message: { at: s.acts + 1, key: 'not-plane', tone: 'warn', title: 'That is not the plane glass', detail: 'The reference reading is the one on the plane glass plate: put the spherometer on it first.' } };
         const { row } = readingRow(s, 'ref');
-        const log = [...s.log, row];
-        return { log, analysis: analyse(log), acts: s.acts + 1, message: { at: s.acts + 1, key: row.misread ? 'misread' : 'ref', tone: row.misread ? 'warn' : 'ok', title: row.misread ? 'Recorded — but that is not what the scales show' : `Reference reading ${row.observed.toFixed(3)} mm`, detail: row.misread ? 'Look again at the last mark the disc has uncovered and the division at the line.' : 'Take the reading on the surface now, bringing the tip down on it the same way.' } };
+        const log = [...s[LOG], row];
+        return { ...book(log, s), acts: s.acts + 1, message: { at: s.acts + 1, key: row.misread ? 'misread' : 'ref', tone: row.misread ? 'warn' : 'ok', title: row.misread ? 'Recorded — but that is not what the scales show' : `Reference reading ${row.observed.toFixed(3)} mm`, detail: row.misread ? 'Look again at the last mark the disc has uncovered and the division at the line.' : 'Take the reading on the surface now, bringing the tip down on it the same way.' } };
       }),
       /** The reading at which the tip just touches the surface under the instrument. */
       record: () => set((s) => {
         if (s.surface === 'plane') return { acts: s.acts + 1, message: { at: s.acts + 1, key: 'is-plane', tone: 'warn', title: 'That is the plane glass', detail: 'A reading on plane glass is the reference: use “Record reference”. For the curved surface, stand the spherometer on it.' } };
         const { row } = readingRow(s, 'contact');
-        const log = [...s.log, row];
-        return { log, analysis: analyse(log), acts: s.acts + 1, message: row.misread ? { at: s.acts + 1, key: 'misread', tone: 'warn', title: 'Recorded — but that is not what the scales show', detail: 'Look again at the last mark the disc has uncovered and the division at the line.' } : null };
+        const log = [...s[LOG], row];
+        return { ...book(log, s), acts: s.acts + 1, message: row.misread ? { at: s.acts + 1, key: 'misread', tone: 'warn', title: 'Recorded — but that is not what the scales show', detail: 'Look again at the last mark the disc has uncovered and the division at the line.' } : null };
       }),
 
       /** The three legs pressed on a sheet of paper: three impressions, and a ruler against each side. */
@@ -141,17 +144,17 @@ export function createSpherometer() {
         const t = rulerPositions(s.instrument, s.pair);
         const length = s.rulerB - s.rulerA;
         const misread = Math.abs(s.rulerA - t.a) > 0.75 || Math.abs(s.rulerB - t.b) > 0.75;
-        const row = { id: `${s.log.length}`, trial: s.log.length + 1, kind: 'leg', instrument: s.instrument, surface: `legs ${s.pair.toUpperCase()}`, label: `legs ${s.pair.toUpperCase()}`, a: s.rulerA, b: s.rulerB, length: r4(length), misread, note: misread ? 'misread: not where the impression is on the ruler' : '' };
-        const log = [...s.log, row];
-        return { log, analysis: analyse(log), acts: s.acts + 1, message: misread ? { at: s.acts + 1, key: 'leg-misread', tone: 'warn', title: 'Recorded — but the ruler does not read that', detail: `The impressions are at ${t.a.toFixed(1)} and ${t.b.toFixed(1)} mm on the ruler, to a half millimetre.` } : null };
+        const row = { ...tag(s), id: `${s[LOG].length}`, trial: s[LOG].length + 1, kind: 'leg', instrument: s.instrument, surface: `legs ${s.pair.toUpperCase()}`, label: `legs ${s.pair.toUpperCase()}`, a: s.rulerA, b: s.rulerB, length: r4(length), misread, note: misread ? 'misread: not where the impression is on the ruler' : '' };
+        const log = [...s[LOG], row];
+        return { ...book(log, s), acts: s.acts + 1, message: misread ? { at: s.acts + 1, key: 'leg-misread', tone: 'warn', title: 'Recorded — but the ruler does not read that', detail: `The impressions are at ${t.a.toFixed(1)} and ${t.b.toFixed(1)} mm on the ruler, to a half millimetre.` } : null };
       }),
 
       peek: () => viewOfSphero(get()),
-      clearLog: () => set({ log: [], analysis: analyse([]) }),
-      reveal: () => set((s) => (s.analysis.n >= 3 ? { revealed: true, acts: s.acts + 1 } : { acts: s.acts + 1, message: { at: s.acts + 1, key: 'reveal-early', tone: 'warn', title: 'Take at least three readings first', detail: 'The true values are shown once there is something to compare.' } })),
-      reset: () => set((s) => ({ ...INITIAL(), log: s.log, analysis: s.analysis })),
+      clearLog: () => set((s) => book([], s)),
+      reveal: () => set((s) => (s[AN].n >= 3 ? { revealed: true, acts: s.acts + 1 } : { acts: s.acts + 1, message: { at: s.acts + 1, key: 'reveal-early', tone: 'warn', title: 'Take at least three readings first', detail: 'The true values are shown once there is something to compare.' } })),
+      reset: () => set((s) => ({ ...INITIAL(keys), [LOG]: s[LOG], [AN]: s[AN] })),
     };
-  });
 }
+export const createSpherometer = () => create((set, get) => spheroSlice(set, get));
 
 export { PAIRS, SURFACES, BODIES, legSides, sagitta };

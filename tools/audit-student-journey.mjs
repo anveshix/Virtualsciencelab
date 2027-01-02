@@ -56,6 +56,7 @@ const server = spawn(process.execPath, [join(root, 'tools/serve.mjs')], {
   env: { ...process.env, PORT: String(PORT) },
   stdio: 'ignore',
 });
+server.unref();
 const stopServer = () => { try { server.kill('SIGTERM'); } catch { /* already gone */ } };
 process.on('exit', stopServer);
 for (let i = 0; i < 60; i += 1) {

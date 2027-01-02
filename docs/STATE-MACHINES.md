@@ -177,6 +177,8 @@ The first bench built on the primitive from the start is `XII-CHE-F01` (`engine/
 
 `shared/circuit/` (the circuit benches: XII-PHY-A01 and the labs after it) owns one machine for the whole bench, `circuit` — `dead ⇄ live → tripped`, `RESET` from anywhere. `live`/`dead` are not set by the store: after every solve it sends `ENERGISE`/`DEENERGISE` from the *current the first source is delivering* (1 µA), so the machine is a mirror of the physics, not a second opinion; `TRIP` comes from the parts (a fuse that has blown, a coil that has burnt) and only the student’s `REPLACE` leaves `tripped`. Everything that changes continuously (needle angles, wire temperatures, heat in the fuse, the slider) is state of a part, not a stage. The kit verifier holds the lifecycle to this: `dead ⇄ live` follows the current in the loop, `tripped` is entered only by a failure and left only by `REPLACE`, and `RESET` works from anywhere.
 
+The benches of the second half of the catalogue follow the same pattern: every lifecycle — `motion` (XI-PHY-A09 and ACT-A4, `DRAG_MACHINE` in `shared/station/drag.js`), `block` (B07), `tube` (XII-CHE-A03), `strip` (`shared/chromatography`), `board` (`shared/pinbench`), `prep` and `mpt` (`shared/synthesis`) — is a definition handed to the store's `machines:` option, and the string the UI compares is mirrored from `machine.state`. The rest of what the audit accepts for them are selectors with no illegal transition: which object, supply, meter function, arrangement, measured quantity, water bath or hanging mass is chosen.
+
 ---
 
 ## Decision record

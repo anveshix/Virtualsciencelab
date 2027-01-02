@@ -15,7 +15,7 @@
  *
  * The catalogue, and how to add a machine, is docs/STATE-MACHINES.md.
  */
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { findChrome } from './lib/chrome.mjs';
@@ -188,6 +188,13 @@ section('offline: everything the app imports is precached');
   }
 }
 
+/* ── 6b · An audit that starts its own server can still end ───────────────────────────────────── */
+section('every audit that starts its own server lets go of it');
+for (const f of readdirSync(join(ROOT, 'tools')).filter((n) => n.endsWith('.mjs'))) {
+  const src = readFileSync(join(ROOT, 'tools', f), 'utf8');
+  if (/spawn\([^\n]*tools\/serve\.mjs/.test(src)) check(`tools/${f} unrefs its server`, /^\s*server\.unref\(\);/m.test(src), 'a spawned child holds the event loop open: the audit passes and then never exits');
+}
+
 /* ── 7 · New implicit state machines ──────────────────────────────────────────────────────────── */
 section('implicit state machines (a string compared against three or more literals)');
 {
@@ -219,6 +226,7 @@ else {
   else {
     const PORT = Number(process.env.VLAB_PORT || 8098); const BASE = `http://localhost:${PORT}`;
     const server = spawn(process.execPath, [join(ROOT, 'tools/serve.mjs')], { env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
+    server.unref();
     const stop = () => { try { server.kill('SIGTERM'); } catch { /* gone */ } };
     process.on('exit', stop);
     for (let i = 0; i < 80; i += 1) { try { await fetch(`${BASE}/index.html`); break; } catch { await new Promise((r) => setTimeout(r, 120)); } }

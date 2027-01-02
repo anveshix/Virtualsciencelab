@@ -36,6 +36,7 @@ if (!BASE) {
   const PORT = Number(process.env.VLAB_PORT || 8097);
   BASE = `http://localhost:${PORT}`;
   server = spawn(process.execPath, [join(root, 'tools/serve.mjs')], { cwd: root, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
+  server.unref();
   process.on('exit', () => { try { server.kill('SIGTERM'); } catch { /* already gone */ } });
   for (let i = 0; i < 60; i += 1) {
     try { if ((await fetch(`${BASE}/index.html`)).ok) break; } catch { /* not up yet */ }

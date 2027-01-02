@@ -29,11 +29,11 @@ export const CATALOGUE = {
   },
   coin: { id: 'coin', label: 'One-rupee coin, on the pan itself', shape: 'coin', parts: [{ id: 'coin', label: 'cupronickel', m: 6.032, rho: 8.9 }] },
   cuso4: {
-    id: 'cuso4', label: 'Watch glass + anhydrous copper(II) sulfate', shape: 'watchglass', container: true,
+    id: 'cuso4', label: 'Watch glass + anhydrous copper(II) sulfate', shape: 'watchglass', container: true, stored: true,   // in the desiccator until first used
     parts: [{ id: 'glass', label: 'glass', m: 9.86, rho: GLASS }, { id: 'sample', label: 'anhydrous CuSO₄', m: 2.62, rho: 3.6, hygro: { rate: 6e-5, cap: 0.35 } }],
   },
   naoh: {
-    id: 'naoh', label: 'Weighing bottle + sodium hydroxide pellets', shape: 'bottle', lid: true, startOpen: true, container: true,
+    id: 'naoh', label: 'Weighing bottle + sodium hydroxide pellets', shape: 'bottle', lid: true, container: true,
     parts: [{ id: 'glass', label: 'glass', m: 8.24, rho: GLASS }, { id: 'sample', label: 'NaOH pellets', m: 2.0, rho: 2.13, hygro: { rate: 2.5e-4, cap: 1.2 } }],
   },
   crucible: { id: 'crucible', label: 'Porcelain crucible, just out of the oven', shape: 'crucible', parts: [{ id: 'porcelain', label: 'porcelain', m: 18.75, rho: 2.4 }], dT: 45 },
@@ -158,7 +158,7 @@ export function statusOf(s) {
   if (!reading.stable) {
     const hygro = s.pan.some((id) => s.objects[id].parts.some((p) => p.hygro && !(s.objects[id].lid && s.objects[id].lidOn) && p.gain < p.hygro.cap * 0.99));
     const warm = s.pan.some((id) => s.objects[id].dT > 2);
-    return { key: 'unsteady', tone: 'info', title: 'Not steady yet', detail: hygro ? 'The sample is taking water from the air: the reading creeps up and will not stop. Put the lid on.' : warm ? 'The object is warmer than the room: the air rising round it lifts the pan. Let it cool.' : 'The asterisk lights when the display has stopped changing. Wait for it before you record.' };
+    return { key: 'unsteady', tone: 'info', title: 'Not steady yet', detail: hygro ? 'The sample is taking water from the air: the reading creeps up and will not stop. Put the lid on — an open watch glass cannot be capped, so be quick.' : warm ? 'The object is warmer than the room: the air rising round it lifts the pan. Let it cool.' : 'The asterisk lights when the display has stopped changing. Wait for it before you record.' };
   }
   if (drift > 1.5 && s.pan.length === 0) return { key: 'warming', tone: 'info', title: 'Still warming up', detail: `The zero is wandering by about ${(drift).toFixed(0)} counts as the electronics warm. Tare just before each weighing, or wait (the clock speed helps).` };
   if (s.pan.length === 0) return { key: 'empty', tone: 'info', title: 'Pan empty', detail: 'Put a container on the pan and press tare, then add the sample — or weigh the whole thing and subtract.' };

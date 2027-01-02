@@ -4,7 +4,7 @@
  * An OBJECT is made of PARTS with their own mass and density (a weighing bottle and
  * the salt in it are two things as far as Archimedes is concerned), a temperature
  * above the room, and — for a sample that takes water from the air — a `hygro`
- * rate and cap. A catalogue is a plain map of id → definition; these functions
+ * rate and cap. One that is `stored` takes up nothing until it is taken out. A catalogue is a plain map of id → definition; these functions
  * build working objects from it, flatten what is on the pan into the items the
  * balance engine takes, and let everything on the bench move on with the clock.
  */
@@ -12,7 +12,7 @@ import { stepItems } from './balance.js';
 import { mulberry32 } from '../numerics.js';
 
 export const freshObjects = (catalogue) => Object.fromEntries(Object.entries(catalogue).map(([id, o]) => [id, {
-  ...o, parts: o.parts.map((p) => ({ ...p, gain: 0 })), dT: o.dT ?? 0, lidOn: Boolean(o.lid) && !o.startOpen, transferred: false,
+  ...o, parts: o.parts.map((p) => ({ ...p, gain: 0 })), dT: o.dT ?? 0, lidOn: Boolean(o.lid) && !o.startOpen, stored: Boolean(o.stored), transferred: false,
 }]));
 
 export const massOf = (o) => o.parts.reduce((a, p) => a + p.m, 0);
@@ -22,7 +22,7 @@ export const sampleOf = (o) => o.parts.find((p) => p.id === 'sample')?.m ?? 0;
 export function panItems(objects, pan) {
   return pan.flatMap((id) => {
     const o = objects[id];
-    const sealed = o.lid && o.lidOn;
+    const sealed = (o.lid && o.lidOn) || o.stored;
     return o.parts.map((p) => ({ id: p.id === 'steel' && id === 'calweight' ? 'calweight' : `${id}:${p.id}`, m: p.m, rho: p.rho, dT: o.dT, gain: p.gain, hygro: p.hygro, exposed: !sealed }));
   });
 }
@@ -31,7 +31,7 @@ export function panItems(objects, pan) {
 export function stepObjects(objects, dt) {
   const out = {};
   for (const [id, o] of Object.entries(objects)) {
-    const sealed = o.lid && o.lidOn;
+    const sealed = (o.lid && o.lidOn) || o.stored;
     let dT = o.dT;
     const parts = o.parts.map((p) => {
       const item = { id: p.id, m: p.m, rho: p.rho, dT: o.dT, gain: p.gain, hygro: p.hygro, exposed: !sealed };

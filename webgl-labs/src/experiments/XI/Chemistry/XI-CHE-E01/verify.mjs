@@ -78,13 +78,19 @@ ok.push(`by difference: ${diff.full.toFixed(4)} g before, ${diff.after.toFixed(4
 
 /* ── 5 · A hygroscopic sample never settles — until the lid is on ─────────────────────── */
 fresh(); prepare('ana4', { calibrate: true });
+for (const id of ['naoh', 'cuso4']) assert.equal(get().objects[id].parts[1].gain, 0, `${id}: an hour on the bench and nothing has been taken up before it is opened`);
+get().pick('cuso4'); get().place(); run(30, 10); assert.ok(get().objects.cuso4.parts[1].gain > 0, 'out of the desiccator the copper sulfate starts to take up water'); get().remove();
 get().pick('naoh'); get().place(); get().setLid('off'); run(15, 10);
 const r1 = reading().value; run(60, 4); const r2 = reading().value;
 assert.ok(r2 - r1 > 0.005, `it creeps up: ${r1} → ${r2}`); assert.ok(!reading().stable || r2 - r1 > 0.005, 'and the display does not settle');
 assert.ok(get().objects.naoh.parts[1].gain > 0.01, 'because the pellets are taking up water');
 assert.equal(statusOf(get()).key, 'unsteady', 'and the bench says the reading is not steady'); assert.match(statusOf(get()).detail, /water/, '…and why');
+let lit = 0;
+for (let i = 0; i < 400; i += 1) { run(1.5, 30); if (reading().stable) lit += 1; }
+assert.equal(lit, 0, `at the fast clock the steady light never comes on while the pellets absorb (${lit} of 400 frames)`);
+get().setTimeScale(1);
 get().setLid('on'); run(30, 4); const r3 = reading().value; run(60, 4); near(reading().value, r3, 0.0006, 'with the lid on it stops');
-ok.push(`NaOH pellets with the lid off: ${r1.toFixed(4)} → ${r2.toFixed(4)} g in a minute (the display never settles); lid on, the creep stops`);
+ok.push(`nothing takes up water before it is opened; NaOH pellets with the lid off: ${r1.toFixed(4)} → ${r2.toFixed(4)} g in a minute (the display never settles); lid on, the creep stops`);
 
 /* ── 6 · A warm crucible reads low, and comes up as it cools ───────────────────────────── */
 get().remove(); get().setLid('on'); fresh(); prepare('ana4', { calibrate: true });

@@ -71,6 +71,21 @@ function isStableOf(b) { return readout(b).stable; }
 assert.ok(!flags[2] && flags[119], 'the stability mark is off just after loading and on once it has settled');
 ok.push('the response takes a second or two (top-pan), three (precision), five (analytical) to come within a count, without overshoot; the stability mark follows it');
 
+/* The mark does not flicker: on an analytical balance it stays on at rest and stays off while a sample takes up water. */
+const watch = (hygro) => {
+  let b = { ...newBalance('ana4'), tilt: 0, shield: 'closed' };
+  let items = [{ id: 'x', m: 10, rho: 8, gain: 0, exposed: true, ...(hygro ? { hygro } : {}) }];
+  for (let k = 0; k < 3600; k += 1) b = stepBalance(b, [], 1);
+  for (let k = 0; k < 100; k += 1) { items = stepItems(items, 0.1); b = stepBalance(b, items, 0.1); }
+  let lit = 0; let changes = 0;
+  for (let k = 0; k < 6000; k += 1) { items = stepItems(items, 0.1); const was = readout(b).stable; b = stepBalance(b, items, 0.1); const is = readout(b).stable; lit += is ? 1 : 0; changes += was === is ? 0 : 1; }
+  return { lit, changes };
+};
+const still = watch(null); const drinking = watch({ rate: 2.5e-4, cap: 1.2 });
+assert.deepEqual(still, { lit: 6000, changes: 0 }, 'ten minutes at rest: on throughout');
+assert.deepEqual(drinking, { lit: 0, changes: 0 }, 'ten minutes taking up 0.25 mg/s: never on');
+ok.push('over ten minutes the mark stays on for a load at rest and never comes on for one taking up water');
+
 /* ── 5 · Warm-up drift ─────────────────────────────────────────────────────────── */
 const cold = newBalance('ana4', { onFor: 0 }); const c0 = { ...cold, shield: 'closed', tilt: 0 };
 const z = (t) => { let sum = 0; for (let k = 0; k < 400; k += 1) { const b = { ...c0, t, clock: 1000 + k * 0.1 }; sum += rawSignal(b, []); } return sum / 400; };   // the mean over the noise

@@ -47,7 +47,7 @@ export function newBalance(kind, { seed = 7, onFor = 180 } = {}) {
   const sp = BALANCES[kind];
   const b = {
     kind, seed, t: onFor, clock: 0, acc: 0, y: 0, v: 0, tareG: 0, calErr: sp.calErr0, tilt: sp.tilt0, shield: sp.shield ? 'open' : 'none',
-    shockAt: -1e9, shockG: 0, hist: [], calibrations: 0, lastCal: null,
+    shockAt: -1e9, shockG: 0, hist: [], lit: false, calibrations: 0, lastCal: null,
   };
   b.y = rawSignal(b, []);
   return b;
@@ -78,6 +78,17 @@ export function rawSignal(b, items) {
   return (1 + b.calErr) * cos * load - lift + drift + airAt(b, sp) + elec + shock;
 }
 
+/* The asterisk comes on once three seconds of samples have held within the band, and is not put out until two seconds of
+   them have spread clearly wider: it neither flashes on while a sample is still creeping nor blinks off on noise. */
+const LIGHT_ON = 30;    // samples, 0.1 s apart
+const LIGHT_OFF = 20;
+function lamp(b, sp) {
+  const n = b.lit ? LIGHT_OFF : LIGHT_ON;
+  if (b.hist.length < n) return false;
+  const last = b.hist.slice(-n);
+  return Math.max(...last) - Math.min(...last) < (b.lit ? 3.5 : 2.6) * sp.d;
+}
+
 /** Advance the balance by `dt` seconds with `items` on the pan. */
 export function stepBalance(b0, items, dt) {
   const sp = BALANCES[b0.kind];
@@ -91,7 +102,7 @@ export function stepBalance(b0, items, dt) {
     b.v += (w * w * (raw - b.y) - 2 * w * b.v) * h;
     b.y += b.v * h;
     b.acc += h;
-    if (b.acc >= 0.1) { b.acc -= 0.1; b.hist.push(b.y); if (b.hist.length > 24) b.hist.shift(); }
+    if (b.acc >= 0.1) { b.acc -= 0.1; b.hist.push(b.y); if (b.hist.length > LIGHT_ON) b.hist.shift(); b.lit = lamp(b, sp); }
   }
   return b;
 }
@@ -110,12 +121,7 @@ export function stepItems(items, dt) {
 }
 
 /** Is the display steady enough to be read? The way a balance decides to light its asterisk. */
-export function isStable(b) {
-  const sp = BALANCES[b.kind];
-  if (b.hist.length < 20) return false;
-  const last = b.hist.slice(-20);
-  return Math.max(...last) - Math.min(...last) < 2.6 * sp.d;
-}
+export const isStable = (b) => b.lit;
 
 /** The display: the reading rounded to the readability, with the tare off. */
 export function readout(b) {

@@ -55,11 +55,17 @@ export const useWeighEngine = create((set0, get) => {
   tick: (dtRaw) => {
     const s = get();
     const dt = Math.min(dtRaw, 1 / 20) * s.timeScale;
-    const objects = stepObjects(s.objects, s.pan, dt);
-    const items = panItems(objects, s.pan);
-    const bals = {};
-    for (const id of Object.keys(s.bals)) bals[id] = stepBalance(s.bals[id], id === s.balanceId ? items : [], dt);
-    const beam = stepBeam(s.beam, s.balanceId === 'beam' ? items : [], dt);
+    /* In small steps: at a fast clock a frame is over a second, and a mass that only changed once a frame climbed in stairs
+       that the balance could take for steady while a sample was still drinking. */
+    const n = Math.max(1, Math.ceil(dt / 0.1 - 1e-9));
+    let { objects, beam } = s;
+    const bals = { ...s.bals };
+    for (let k = 0; k < n; k += 1) {
+      objects = stepObjects(objects, s.pan, dt / n);
+      const items = panItems(objects, s.pan);
+      for (const id of Object.keys(bals)) bals[id] = stepBalance(bals[id], id === s.balanceId ? items : [], dt / n);
+      beam = stepBeam(beam, s.balanceId === 'beam' ? items : [], dt / n);
+    }
     const elapsed = s.elapsed + dt;
     const next = { ...s, objects, bals, beam, elapsed };
     const display = view(next);
@@ -81,7 +87,7 @@ export const useWeighEngine = create((set0, get) => {
   place: (how = 'gentle') => set((s) => {
     const o = s.objects[s.picked];
     if (!o) return s;
-    const base = { ...s, pan: [s.picked] };
+    const base = { ...s, pan: [s.picked], objects: o.stored ? { ...s.objects, [s.picked]: { ...o, stored: false } } : s.objects };
     if (s.balanceId !== 'beam' && how === 'drop') {
       const m = massOf(o);
       return withView({ ...base, bals: { ...s.bals, [s.balanceId]: shock(s.bals[s.balanceId], m, 0.3) }, ...say(s, 'Dropped on the pan: it will ring for several seconds.') });

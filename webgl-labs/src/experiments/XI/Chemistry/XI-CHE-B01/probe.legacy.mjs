@@ -10,6 +10,7 @@
  *   BASE=http://localhost:4173 CHROME_PATH=/path/to/chrome node verify-render-melting-point.mjs
  */
 import { chromium } from 'playwright';
+import { threadShowsThroughBath } from '../../../../../tools/probe-kit.mjs';
 
 const BASE = process.env.BASE ?? 'http://localhost:4173';
 const failures = [];
@@ -153,7 +154,10 @@ let text = await panel(page);
 check(/Naphthalene/i.test(text), 'naphthalene is on the bench by default');
 check(Math.abs((await read(page, 'clear-point')) - 80.3) < 1.0, 'and its clear point is the literature 80.26 °C');
 
+const lens = () => page.locator('[data-probe="capillary-lens"] desc').textContent();
+check(/dry powder/.test(await lens()), 'the lens shows a dry powder to begin with');
 let r = await meltRun(page);
+check(/clear liquid|sublimed/.test(await lens()), `and the lens follows it through the melt (${await lens()})`);
 check(Number.isFinite(r.last), 'the recrystallised sample melts');
 check(Number.isFinite(r.first) && Number.isFinite(r.sinter), 'and both observations were actually made');
 check(Math.abs(r.last - 80.3) < 2.0, `at about 80.3 °C (read ${r.last})`);
@@ -219,6 +223,10 @@ check(wrongMix.last < selfMix.last - 10,
 
 await page.getByRole('button', { name: 'Record trial', exact: true }).click();
 check(await page.locator('tbody tr').count() >= 2, 'every trial is in the notebook, including the ones that failed');
+
+/* ── The bath must not hide what stands in it ───────────────────────────── */
+const seen = await threadShowsThroughBath(page, BASE, 'XI-CHE-B01');
+check(seen.risen > seen.still + 40, `the thermometer shows through the bath: its rising thread changed ${seen.risen} pixels (${seen.still} at rest)`);
 
 await browser.close();
 

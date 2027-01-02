@@ -103,6 +103,29 @@ export async function startApp({ port = 4173, rebuild = false } = {}) {
   return { url, stop, answers };
 }
 
+/**
+ * A liquid bath must not hide what stands in it. Reopen the bench with ?probe=1, raise the thermometer's thread
+ * through the store and count the pixels that change: through an opaque liquid, none do. The legacy Thiele-tube
+ * probes call this.
+ */
+export async function threadShowsThroughBath(page, base, code) {
+  await page.goto(`${base}/?probe=1#/${code}`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('canvas', { timeout: 20000 });
+  await page.waitForTimeout(2500);
+  await page.getByRole('button', { name: '×1', exact: true }).click();
+  const changed = () => page.evaluate(() => new Promise((res) => requestAnimationFrame(() => {
+    const cv = document.querySelector('canvas'); const gl = cv.getContext('webgl2') || cv.getContext('webgl');
+    const now = new Uint8Array(cv.width * cv.height * 4); gl.readPixels(0, 0, cv.width, cv.height, gl.RGBA, gl.UNSIGNED_BYTE, now);
+    const was = window.__frame; window.__frame = now; let n = 0;
+    if (was) for (let i = 0; i < now.length; i += 4) if (Math.abs(now[i] - was[i]) + Math.abs(now[i + 1] - was[i + 1]) + Math.abs(now[i + 2] - was[i + 2]) > 30) n += 1;
+    res(n);
+  })));
+  await changed();
+  const still = await changed();
+  await page.evaluate((c) => window.__labs[c].setState({ readingC: 220 }), code);
+  return { still, risen: await changed() };
+}
+
 /* ── The kit a lab's probe receives ───────────────────────────────────────── */
 
 export async function openLab({ url, code, browser, width = 420, height = 460 }) {

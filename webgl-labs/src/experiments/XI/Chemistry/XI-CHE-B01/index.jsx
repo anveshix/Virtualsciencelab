@@ -26,15 +26,11 @@ export default function MeltingPointLab() {
           gl.toneMapping = ACESFilmicToneMapping;
           gl.toneMappingExposure = 1.05;
           gl.outputColorSpace = SRGBColorSpace;
-          /* Four transmissive surfaces stand between the camera and the sample.
-             Three renders a backdrop pass for them; half resolution is invisible
-             through 1.4 mm of borosilicate and costs a quarter of the fragments. */
-          if ('transmissionResolutionScale' in gl) gl.transmissionResolutionScale = 0.5;
         }}
       >
         <color attach="background" args={['#070b14']} />
         <fog attach="fog" args={['#070b14', 5, 16]} />
-        <PerspectiveCamera makeDefault position={[0.35, 0.2, 3.3]} fov={36} near={0.05} far={50} />
+        <PerspectiveCamera makeDefault position={[0.21, 0.2, 3.3]} fov={36} near={0.05} far={50} />
         <OrbitControls
           makeDefault enablePan
           minDistance={0.5} maxDistance={7}

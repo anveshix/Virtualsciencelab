@@ -25,16 +25,11 @@ export default function BoilingPointLab() {
           gl.toneMapping = ACESFilmicToneMapping;
           gl.toneMappingExposure = 1.05;
           gl.outputColorSpace = SRGBColorSpace;
-          /* Five transmissive surfaces stand between the camera and the
-             capillary. Three renders a backdrop pass for them; half resolution
-             is invisible through 1.4 mm of borosilicate and costs a quarter of
-             the fragments. */
-          if ('transmissionResolutionScale' in gl) gl.transmissionResolutionScale = 0.5;
         }}
       >
         <color attach="background" args={['#070b14']} />
         <fog attach="fog" args={['#070b14', 5, 16]} />
-        <PerspectiveCamera makeDefault position={[0.30, 0.18, 2.6]} fov={34} near={0.05} far={50} />
+        <PerspectiveCamera makeDefault position={[0.16, 0.18, 2.6]} fov={34} near={0.05} far={50} />
         <OrbitControls
           makeDefault enablePan
           minDistance={0.4} maxDistance={7}

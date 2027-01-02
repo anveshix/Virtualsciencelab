@@ -17,14 +17,14 @@
  *   uBump         the discharge, when it finally nucleates and the whole
  *                 superheat goes at once.
  *
- * Opaque, like every liquid in this project: the tube around it is a
- * transmissive material and three builds its refraction backdrop from the
- * opaque pass, so a transparent liquid would be missing from it and the tube
- * would render empty.
+ * Seen through, on the opaque list (shared/three/seeThrough.js): the capillary
+ * stands in it and the bubble stream rises through it, and those are what the
+ * student is watching.
  */
 import * as THREE from 'three';
 import { shaderMaterial } from '@react-three/drei';
 import { extend } from '@react-three/fiber';
+import { SEE_THROUGH } from '../../../../../shared/three/seeThrough.js';
 
 const vertexShader = /* glsl */ `
   varying vec3 vLocal;
@@ -108,7 +108,11 @@ const fragmentShader = /* glsl */ `
     float fres = pow(1.0 - abs(dot(n, -vViewDir)), 4.0);
     body += vec3(0.62, 0.68, 0.76) * fres * 0.30;
 
-    gl_FragColor = vec4(body, 1.0);
+    /* Water-clear unless it absorbs (aniline); the meniscus shows how much is left. */
+    float meniscus = 1.0 - smoothstep(0.0, 0.005, top - vLocal.y);
+    float absorb = 1.0 - min(uColour.r, min(uColour.g, uColour.b));
+    float alpha = clamp(0.14 + 0.9 * absorb + 0.12 * uAgitation + 0.30 * fres + 0.5 * uBump + 0.55 * meniscus, 0.0, 0.92);
+    gl_FragColor = vec4(body * 0.6 + vec3(0.25) * meniscus, alpha);
 
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -129,8 +133,7 @@ export const FusionTubeShaderMaterial = shaderMaterial(
   vertexShader,
   fragmentShader,
   (m) => {
-    m.transparent = false;
-    m.depthWrite = true;
+    Object.assign(m, SEE_THROUGH);
     m.side = THREE.FrontSide;
   },
 );

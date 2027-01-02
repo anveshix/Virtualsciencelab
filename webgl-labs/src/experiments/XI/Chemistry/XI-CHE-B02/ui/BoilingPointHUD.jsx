@@ -6,6 +6,7 @@
  */
 import { memo, useMemo } from 'react';
 import { motion } from 'framer-motion';
+import { FusionTubeLens } from './FusionTubeLens.jsx';
 import {
   useBoilingPointEngine, selectDerived, selectStatus, selectLog,
   selectOnset, selectObserved, selectBurner,
@@ -39,11 +40,11 @@ function Field({ label, children }) {
 
 function Segmented({ options, value, onChange }) {
   return (
-    <div className="flex gap-1 rounded-xl border border-white/10 bg-slate-900/60 p-1">
+    <div className="flex flex-wrap gap-1 rounded-xl border border-white/10 bg-slate-900/60 p-1">
       {options.map((o) => (
         <button
           key={o.value} onClick={() => onChange(o.value)} title={o.hint}
-          className={`flex-1 rounded-lg px-2 py-1.5 text-xs transition ${
+          className={`min-w-min flex-1 rounded-lg px-2 py-1.5 text-xs transition ${
             value === o.value ? 'bg-sky-400/20 text-sky-100' : 'text-slate-400 hover:bg-white/5'}`}
         >
           {o.label}
@@ -276,6 +277,8 @@ function Instruments() {
         <div className="text-sm font-semibold">{status.title}</div>
         <div className="mt-0.5 text-[11px] leading-snug opacity-80">{status.detail}</div>
       </motion.div>
+
+      <FusionTubeLens rate={d.bubbleRate} intrusion={d.intrusion} level={Math.min(1, Math.max(0.08, 1 - d.boiledAwayPercent / 100))} colour={d.liquid.colour} />
 
       <div className="mb-3 rounded-xl border border-white/5 bg-black/20 p-3">
         <div className="mb-1 text-[10px] uppercase tracking-wider text-slate-500">Thermometer</div>

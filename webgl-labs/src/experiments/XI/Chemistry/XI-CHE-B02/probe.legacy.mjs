@@ -10,6 +10,7 @@
  *   BASE=http://localhost:4173 CHROME_PATH=/path/to/chrome node verify-render-boiling-point.mjs
  */
 import { chromium } from 'playwright';
+import { threadShowsThroughBath } from '../../../../../tools/probe-kit.mjs';
 
 const BASE = process.env.BASE ?? 'http://localhost:4173';
 const failures = [];
@@ -72,6 +73,7 @@ async function determine(page, { budgetMs = 300000, heatFast = true } = {}) {
   let text = '';
   let slowed = false;
   let flameOff = false;
+  let sawStream = false;
   const bp = await read(page, 'boiling-point');
 
   /* Every evaluate() competes with the renderer for the main thread, and on a
@@ -85,9 +87,10 @@ async function determine(page, { budgetMs = 300000, heatFast = true } = {}) {
         const t = el.textContent.replace(/[^\d.-]/g, '');
         return t === '' || t === '-' || t === '.' ? NaN : Number(t);
       };
-      return { text: document.body.innerText, bath: v('bath'), onset: v('onset'), observed: v('observed') };
+      return { text: document.body.innerText, bath: v('bath'), onset: v('onset'), observed: v('observed'), lens: document.querySelector('[data-probe="fusion-lens"] desc')?.textContent ?? '' };
     });
     text = snap.text;
+    if (/rapid, continuous/.test(snap.lens)) sawStream = true;
     if (/cannot reach it/i.test(text) || /tube bumped/i.test(text)) break;
 
     if (!slowed && snap.bath >= bp - 12) { await setSlider(page, -1, 2); slowed = true; }
@@ -101,6 +104,7 @@ async function determine(page, { budgetMs = 300000, heatFast = true } = {}) {
 
   return {
     text,
+    sawStream,
     bath: await read(page, 'bath'),
     onset: await read(page, 'onset'),
     observed: await read(page, 'observed'),
@@ -152,6 +156,7 @@ check(Math.abs((await read(page, 'trouton')) - 116) < 8, 'Trouton reports it ass
 
 const r1 = await determine(page);
 check(Number.isFinite(r1.observed), 'the determination completes');
+check(r1.sawStream, 'and the lens showed the rapid, continuous stream on the way');
 check(Math.abs(r1.observed - 78.3) < 2.0, `and reads 78.3 °C (got ${r1.observed})`);
 /* At 2 °C/min the two readings coincide, and that is the point rather than a
    weakness: heat slowly enough and the stream ceases where it started. The
@@ -207,6 +212,10 @@ check(!Number.isFinite(r5.observed), 'and there is no reading to take, because t
 await page.getByRole('button', { name: 'Record trial', exact: true }).click();
 const rows = await page.locator('tbody tr').allInnerTexts();
 check(rows.some((t) => /bumped — discard/i.test(t)), 'the notebook records the failure rather than hiding it');
+
+/* ── The bath must not hide what stands in it ───────────────────────────── */
+const seen = await threadShowsThroughBath(page, BASE, 'XI-CHE-B02');
+check(seen.risen > seen.still + 40, `the thermometer shows through the bath: its rising thread changed ${seen.risen} pixels (${seen.still} at rest)`);
 
 await browser.close();
 

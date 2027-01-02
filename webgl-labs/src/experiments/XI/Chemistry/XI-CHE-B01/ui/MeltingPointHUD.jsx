@@ -8,6 +8,7 @@
  */
 import { memo, useMemo } from 'react';
 import { motion } from 'framer-motion';
+import { CapillaryLens } from './CapillaryLens.jsx';
 import {
   useMeltingPointEngine, selectDerived, selectStatus, selectLog,
   selectSinter, selectFirstDrop, selectLastCrystal,
@@ -40,13 +41,13 @@ function Field({ label, children }) {
 
 function Segmented({ options, value, onChange }) {
   return (
-    <div className="flex gap-1 rounded-xl border border-white/10 bg-slate-900/60 p-1">
+    <div className="flex flex-wrap gap-1 rounded-xl border border-white/10 bg-slate-900/60 p-1">
       {options.map((o) => (
         <button
           key={o.value}
           onClick={() => onChange(o.value)}
           title={o.hint}
-          className={`flex-1 rounded-lg px-2 py-1.5 text-xs transition ${
+          className={`min-w-min flex-1 rounded-lg px-2 py-1.5 text-xs transition ${
             value === o.value ? 'bg-sky-400/20 text-sky-100' : 'text-slate-400 hover:bg-white/5'
           }`}
         >
@@ -268,6 +269,8 @@ function Instruments() {
   const sinterC = useMeltingPointEngine(selectSinter);
   const firstDropC = useMeltingPointEngine(selectFirstDrop);
   const lastCrystalC = useMeltingPointEngine(selectLastCrystal);
+  const melted = useMeltingPointEngine((s) => s.meltedFraction);
+  const loss = useMeltingPointEngine((s) => s.columnLoss);
   const tone = TONE[status.key] ?? TONE.heating;
   const range = firstDropC !== null && lastCrystalC !== null ? lastCrystalC - firstDropC : null;
 
@@ -291,6 +294,8 @@ function Instruments() {
         <div className="text-sm font-semibold">{status.title}</div>
         <div className="mt-0.5 text-[11px] leading-snug opacity-80">{status.detail}</div>
       </motion.div>
+
+      <CapillaryLens melted={melted} loss={loss} colour={d.host.colour} habit={d.host.habit} />
 
       {/* The three temperatures, and why they are not the same number. */}
       <div className="mb-3 rounded-xl border border-white/5 bg-black/20 p-3">

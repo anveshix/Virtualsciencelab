@@ -1,6 +1,6 @@
 /**
  * probe-frame.mjs — can the student see the bench? For every 3D lab: on a wide screen the apparatus stands clear of the side
- * panels; on a phone the panels sit under the bench instead of on top of it; no button's label spills out of its button.
+ * panels; on a phone the panels sit under the bench, not on it, and the whole apparatus shows; no button's label spills out of its button.
  *
  *   node tools/probe-frame.mjs [codes or prefixes]
  */
@@ -47,6 +47,10 @@ try {
 
       await page.setViewportSize({ width: 390, height: 844 });
       await page.waitForTimeout(600);
+      await page.waitForFunction(() => window.__view?.().free.r === 1 && window.__view().frames > 21, null, { timeout: 60000 });
+      const { content: c } = await page.evaluate(() => window.__view());
+      const cut = Math.max(-1 - c.l, c.r - 1, -1 - c.b, c.t - 1, 0);
+      if (cut > TOLERANCE) bad.push(`on a phone the apparatus is cropped (x ${c.l.toFixed(2)}…${c.r.toFixed(2)}, y ${c.b.toFixed(2)}…${c.t.toFixed(2)}; the bench view is ±1)`);
       const m = await page.evaluate(() => ({
         view: document.querySelector('.bench-view canvas').getBoundingClientRect().toJSON(),
         hudTop: document.querySelector('.bench-hud').getBoundingClientRect().top,

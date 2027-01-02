@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { Box, Cyl } from '../../../../../shared/station/bench3d.jsx';
 import { SHELF } from '../engine/combo.js';
 
-const K = 0.01; const E = 30;
+const K = 0.01; const E = 30; const S = 1.6;                    // S: how much larger than life the things on the rail are drawn
 function Lens({ id, refObj }) {
   const conv = SHELF[id].mark > 0;
   return (
@@ -29,21 +29,22 @@ export function ComboBench({ useStore }) {
   });
   return (
     <>
-      <color attach="background" args={['#0a0c12']} />
+      <color attach="background" args={['#252d3f']} />
       <ambientLight intensity={0.9} /><directionalLight ref={lampA} position={[1.5, 2.5, 2]} intensity={1} /><directionalLight ref={lampB} position={[-1, 1, 1]} intensity={0.5} />
-      <Box size={[1.3, 0.025, 0.1]} position={[0.65, -0.0125, 0]} colour="#4b5567" metal={0.6} rough={0.4} />
+      <mesh position={[0.65, -0.04, 0]} userData={{ scenery: true }}><boxGeometry args={[1.5, 0.03, 0.4]} /><meshStandardMaterial color="#6b4f36" roughness={0.85} /></mesh>
+      <Box size={[1.3, 0.025, 0.1]} position={[0.65, -0.0125, 0]} colour="#8b95a7" metal={0.35} rough={0.45} />
       {Array.from({ length: 24 }, (_, k) => <Box key={k} size={[0.0016, 0.004, 0.02]} position={[(5 + k * 5) * K, 0.0005, 0.04]} colour="#cbd5e1" />)}
-      <group ref={holder} position={[E * K, 0, 0]}>
+      <group ref={holder} position={[E * K, 0, 0]} scale={S}>
         <Box size={[0.03, 0.012, 0.05]} position={[0, 0.006, 0]} colour="#3a3f4a" />
         <Cyl r={0.004} h={0.055} position={[0, 0.03, 0]} colour="#9aa3b2" />
         <group position={[0, 0.095, 0]}><Lens id={aId} refObj={a} /><Lens id={bId} refObj={b} /></group>
       </group>
-      <group ref={card} position={[(E + 10) * K, 0, 0]}>
+      <group ref={card} position={[(E + 10) * K, 0, 0]} scale={S}>
         <Box size={[0.004, 0.09, 0.12]} position={[0, 0.07, 0]} colour="#ece9e0" rough={0.95} metal={0} />
         <Box size={[0.03, 0.012, 0.05]} position={[0, 0.006, 0]} colour="#3a3f4a" />
         <Cyl r={0.004} h={0.03} position={[0, 0.02, 0]} colour="#9aa3b2" />
       </group>
-      <Box size={[0.01, 0.13, 0.1]} position={[-0.02, 0.09, 0]} colour="#8a6b3d" />
+      <Box size={[0.01, 0.13 * S, 0.1 * S]} position={[-0.02, 0.09 * S, 0]} colour="#8a6b3d" />
     </>
   );
 }

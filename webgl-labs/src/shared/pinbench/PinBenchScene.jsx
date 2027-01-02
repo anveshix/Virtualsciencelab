@@ -2,6 +2,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { Edges } from '@react-three/drei';
 import { Studio } from '../three/Studio.jsx';
 import { Box, Rope, useCanvasTexture } from '../station/bench3d.jsx';
 import { PRISMS } from './physics.js';
@@ -56,7 +57,7 @@ export function PinBenchScene({ useStore, kind }) {
       <Studio benchRadius={2.4} />
       <Box size={[PW * K + 0.16, 0.05, PH * K + 0.16]} position={[0, -0.0265, 0]} colour="#7c5a36" />
       <mesh position={[0, 0.0012, 0]} rotation-x={-Math.PI / 2} receiveShadow><planeGeometry args={[PW * K, PH * K]} /><meshStandardMaterial map={tex} color="#a9a69c" roughness={0.96} /></mesh>
-      <mesh ref={glass} geometry={glassGeo} position={[0, 0.002, 0]} castShadow><meshPhysicalMaterial color="#bfe0ee" transparent opacity={0.34} roughness={0.04} metalness={0} clearcoat={1} /></mesh>
+      <mesh ref={glass} geometry={glassGeo} position={[0, 0.002, 0]} castShadow><meshPhysicalMaterial color="#a8d8ea" transparent opacity={0.4} roughness={0.04} metalness={0} clearcoat={1} />{/* glass on white paper is all but invisible without its edges */}<Edges key={geometry} threshold={20} color="#1f5f75" lineWidth={1.5} /></mesh>
       <Pin id="p1" colour="#ef4444" useStore={useStore} /><Pin id="p2" colour="#ef4444" useStore={useStore} />
       <Pin id="p3" colour="#3b82f6" useStore={useStore} /><Pin id="p4" colour="#3b82f6" useStore={useStore} />
       {revealed ? <Rope points={truth} radius={0.0035} colour="#facc15" /> : null}

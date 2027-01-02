@@ -33,7 +33,7 @@ XI Chemistry (16): B01–B03, C01–C04, D01–D02, E01–E05, F01–F02 · XI P
 
 - `cd webgl-labs && npm test` — lint and every `verify.mjs`.
 - `npm run probe` — every bench in a real browser, read from the picture.
-- `npm run probe:frame` — every bench can be seen: at 1280 px the apparatus stands clear of the side panels (the view steps back, down to 0.45×), on a phone the panels sit below the bench, and no label spills out of its button.
+- `npm run probe:frame` — every bench can be seen: at 1280 px the apparatus stands clear of the side panels (the view steps back, down to 0.45×), on a phone the panels sit below the bench and the whole apparatus shows, and no label spills out of its button.
 - `npm run audit` (repo root) — the 2D app.
 
 ## Known simplifications

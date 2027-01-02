@@ -3,9 +3,9 @@ export const G = 9.81;
 export const JAR_DEPTH = 0.95;                                                                  // m of liquid
 export const TUBES = { wide: 0.06, narrow: 0.015 };                                             // inner radius, m
 export const LIQUIDS = {
-  castorOil: { label: 'Castor oil', eta20: 0.985, k: 0.0781, rho20: 961, colour: '#d9a441' },
-  glycerine: { label: 'Glycerine', eta20: 1.41, k: 0.083, rho20: 1261, colour: '#bae6fd' },
-  engineOil: { label: 'Engine oil', eta20: 0.3, k: 0.068, rho20: 885, colour: '#a16207' },
+  castorOil: { label: 'Castor oil', eta20: 0.985, k: 0.0781, rho20: 961, colour: '#d9a441', opacity: 0.42 },
+  glycerine: { label: 'Glycerine', eta20: 1.41, k: 0.083, rho20: 1261, colour: '#bae6fd', opacity: 0.2 },
+  engineOil: { label: 'Engine oil', eta20: 0.3, k: 0.068, rho20: 885, colour: '#8a4b06', opacity: 0.62 },
 };
 export const BALLS = {
   steel2: { label: 'Steel 2 mm', d: 2e-3, rho: 7800 }, steel3: { label: 'Steel 3 mm', d: 3e-3, rho: 7800 }, steel4: { label: 'Steel 4 mm', d: 4e-3, rho: 7800 },

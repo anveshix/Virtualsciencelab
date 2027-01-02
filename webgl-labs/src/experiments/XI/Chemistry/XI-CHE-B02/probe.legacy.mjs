@@ -36,7 +36,8 @@ const canvasStats = (page) => page.evaluate(() => new Promise((resolve) => {
     const cv = document.querySelector('canvas');
     const gl = cv.getContext('webgl2') || cv.getContext('webgl');
     const lum = (b, i) => b[i] * 0.299 + b[i + 1] * 0.587 + b[i + 2] * 0.114;
-    const S = 64;
+    /* A tenth of the height, so the block stays on the tube whatever size the bench is drawn at. */
+    const S = Math.max(8, Math.round(cv.height / 10));
     const mid = new Uint8Array(S * S * 4);
     gl.readPixels(Math.floor(cv.width / 2 - S / 2), Math.floor(cv.height / 2 - S / 2),
       S, S, gl.RGBA, gl.UNSIGNED_BYTE, mid);

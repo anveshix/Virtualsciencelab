@@ -22,7 +22,7 @@ export function JarBench() {
   return (
     <>
       <Studio benchRadius={2.4} />
-      <mesh position={[0, FLOOR + h / 2, 0]}><cylinderGeometry args={[R, R, h, 48]} /><meshPhysicalMaterial color={LIQUIDS[liquid].colour} transparent opacity={0.28} roughness={0.08} depthWrite={false} /></mesh>
+      <mesh position={[0, FLOOR + h / 2, 0]}><cylinderGeometry args={[R, R, h, 48]} /><meshPhysicalMaterial color={LIQUIDS[liquid].colour} transparent opacity={LIQUIDS[liquid].opacity} roughness={0.08} depthWrite={false} /></mesh>
       <mesh position={[0, FLOOR + h / 2 + 0.03, 0]}><cylinderGeometry args={[R + 0.012, R + 0.012, h + 0.06, 48, 1, true]} /><meshPhysicalMaterial color="#e2e8f0" transparent opacity={0.16} roughness={0.03} side={2} depthWrite={false} /></mesh>
       <mesh position={[0, FLOOR - 0.03, 0]}><cylinderGeometry args={[R + 0.06, R + 0.07, 0.06, 48]} /><meshStandardMaterial color="#334155" metalness={0.5} /></mesh>
       {[upper, lower].map((ref, i) => (

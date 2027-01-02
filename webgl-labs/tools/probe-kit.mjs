@@ -128,7 +128,8 @@ export async function threadShowsThroughBath(page, base, code) {
 
 /* ── The kit a lab's probe receives ───────────────────────────────────────── */
 
-export async function openLab({ url, code, browser, width = 420, height = 460 }) {
+/** The default is a phone, where the bench takes the top 46 % of the screen. */
+export async function openLab({ url, code, browser, width = 420, height = 900 }) {
   const page = await browser.newPage({ viewport: { width, height } });
   page.setDefaultTimeout(40000);
   const noise = [];
@@ -372,13 +373,14 @@ export class Kit {
         gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
         const out = [];
         for (let gy = 0; gy < 8; gy += 1) for (let gx = 0; gx < 8; gx += 1) {
-          let s = 0; let c = 0;
+          const s = [0, 0, 0]; let c = 0;
           for (let y = Math.floor((gy * H) / 8); y < Math.floor(((gy + 1) * H) / 8); y += 3) {
             for (let x = Math.floor((gx * W) / 8); x < Math.floor(((gx + 1) * W) / 8); x += 3) {
-              const i = (y * W + x) * 4; s += buf[i] + buf[i + 1] + buf[i + 2]; c += 1;
+              const i = (y * W + x) * 4; s[0] += buf[i]; s[1] += buf[i + 1]; s[2] += buf[i + 2]; c += 1;
             }
           }
-          out.push(s / c / 3);
+          /* Channel by channel: amber turning to blue can keep the same brightness. */
+          out.push(s[0] / c, s[1] / c, s[2] / c);
         }
         resolve(out);
       }));

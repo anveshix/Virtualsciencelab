@@ -116,7 +116,7 @@ export function MeterBench({ useStore }) {
     <>
       <color attach="background" args={['#0a0c12']} />
       <ambientLight intensity={0.9} /><directionalLight position={[1.2, 2.4, 1.8]} intensity={1.1} /><directionalLight position={[-1.2, 1.2, 1]} intensity={0.45} />
-      <Box size={[1.2, 0.04, 0.9]} position={[0, -0.02, 0.1]} colour="#3b2f24" rough={0.85} metal={0} />
+      <Box userData={{ scenery: true }} size={[1.2, 0.04, 0.9]} position={[0, -0.02, 0.1]} colour="#3b2f24" rough={0.85} metal={0} />
       <group scale={SC}>{POINTS.map((p, i) => <Tile key={p.id} id={p.id} index={i} />)}<LampParts useStore={useStore} /></group>
       <Dmm3D useStore={useStore} position={[-0.03, 0.075, 0.19]} rotation={[-0.95, 0, 0]} scale={1.25} tips={{ red: tipRed, black: tipBlack }} />
     </>

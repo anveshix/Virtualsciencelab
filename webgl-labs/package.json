@@ -11,7 +11,8 @@
     "verify": "node tools/verify-all.mjs",
     "lint": "node tools/lint.mjs",
     "test": "npm run lint && npm run verify",
-    "probe": "node tools/probe-lab.mjs"
+    "probe": "node tools/probe-lab.mjs",
+    "probe:frame": "node tools/probe-frame.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^9.114.0",

@@ -84,7 +84,7 @@ export function JigBench({ useStore, ids, visualOf, selected, polarity, glow = (
     <>
       <color attach="background" args={['#0a0c12']} />
       <ambientLight intensity={0.85} /><directionalLight position={[1.2, 2.4, 1.8]} intensity={1.1} /><directionalLight position={[-1.2, 1.2, 1]} intensity={0.45} />
-      <Box size={[1.0, 0.04, 0.8]} position={[0, -0.02, 0.1]} colour="#3b2f24" rough={0.85} metal={0} />
+      <Box userData={{ scenery: true }} size={[1.0, 0.04, 0.8]} position={[0, -0.02, 0.1]} colour="#3b2f24" rough={0.85} metal={0} />
       {ids.map((id, i) => <Slot key={id} id={id} index={i} n={ids.length} useStore={useStore} visualOf={visualOf} selected={selected} polarity={polarity} glow={glow} />)}
       <Box size={[0.17, TOP, 0.07]} position={[JIG.x, TOP / 2, JIG.z]} colour="#1f2937" rough={0.7} metal={0.1} />
       <Cyl r={0.007} h={0.03} position={[JIG.x - 0.05, TOP + 0.015, JIG.z]} colour="#b91c1c" rough={0.4} metal={0.7} seg={14} />

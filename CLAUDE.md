@@ -6,7 +6,7 @@ Two apps share this repository.
 |---|---|---|
 | What | 100 CBSE labs, vanilla JS + canvas 2D, offline-first PWA. **No build step, no runtime dependencies.** | Vite + React + three.js 3D benches, each solving its governing law every frame |
 | Run | `npm start` → http://localhost:8080 | `cd webgl-labs && npm run dev` |
-| Check | `npm run audit` (everything), `npm run audit:machines` (state; `-- --no-browser` for seconds) | `cd webgl-labs && npm test` (lint + every `src/shared/*/verify.mjs`), `npm run probe` |
+| Check | `npm run audit` (everything), `npm run audit:machines` (state; `-- --no-browser` for seconds) | `cd webgl-labs && npm test` (lint + every `src/shared/*/verify.mjs`), `npm run probe`, `npm run probe:frame` (can each bench be seen: clear of the panels, and above them on a phone) |
 
 Web sessions install both apps' dependencies automatically (`.claude/hooks/session-start.sh`).
 

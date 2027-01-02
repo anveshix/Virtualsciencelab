@@ -205,7 +205,7 @@ export function CrystallisationSimulation() {
 
       <ambientLight intensity={0.45} />
       <directionalLight position={[2.5, 4, 3]} intensity={1.15} castShadow shadow-mapSize={1024} />
-      <ContactShadows position={[0, 0.002, 0]} opacity={0.42} scale={4} blur={2.4} far={1.2} resolution={512} />
+      <ContactShadows userData={{ scenery: true }} position={[0, 0.002, 0]} opacity={0.42} scale={4} blur={2.4} far={1.2} resolution={512} />
 
       <mesh rotation-x={-Math.PI / 2} receiveShadow>
         <circleGeometry args={[2.6, 64]} />

@@ -151,11 +151,13 @@ await page.getByRole('button', { name: '×120', exact: true }).click();
 /* ── 1 · Ethanol at 760 mm Hg, by the book ─────────────────────────────────── */
 let text = await panel(page);
 check(/Ethanol/i.test(text), 'ethanol is on the bench by default');
+check(!/run back/.test(await page.locator('[data-probe="fusion-lens"] desc').textContent()), 'before heating, nothing has run back');
 check(Math.abs((await read(page, 'boiling-point')) - 78.3) < 1.0, 'and it boils at the Antoine 78.3 °C');
 check(Math.abs((await read(page, 'trouton')) - 116) < 8, 'Trouton reports it associated, at about 116 J/mol·K');
 
 const r1 = await determine(page);
 check(Number.isFinite(r1.observed), 'the determination completes');
+check(/run back/.test(await page.locator('[data-probe="fusion-lens"] desc').textContent()), 'with the flame away the liquid runs back up the capillary in the lens');
 check(r1.sawStream, 'and the lens showed the rapid, continuous stream on the way');
 check(Math.abs(r1.observed - 78.3) < 2.0, `and reads 78.3 °C (got ${r1.observed})`);
 /* At 2 °C/min the two readings coincide, and that is the point rather than a

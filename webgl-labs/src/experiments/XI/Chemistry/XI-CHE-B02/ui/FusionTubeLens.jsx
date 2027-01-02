@@ -6,14 +6,14 @@
 const W = 260; const MOUTH = 150; const TUBE = [70, 190]; const CAP = [121, 139];
 const rgb = (c) => `rgb(${c.map((v) => Math.round(255 * Math.min(1, v))).join(',')})`;
 
-export function FusionTubeLens({ rate, intrusion, level, colour }) {
+export function FusionTubeLens({ rate, intrusion, level, colour, streamed }) {
   const surface = MOUTH - 96 * level;
   /* A chain of n bubbles, each taking `period` to reach the surface, emits n / period a second: the rate. */
   const steady = Math.round(rate * 2) / 2;
   const n = steady > 0 ? Math.min(14, Math.max(1, Math.ceil(steady * 0.9))) : 0;
   const period = n ? n / steady : 0;
   const run = Math.min(1, Math.max(0, intrusion)) * 108;
-  const state = n === 0 ? (intrusion > 0.02 ? 'no bubbles — liquid has run back into the capillary' : 'no bubbles')
+  const state = n === 0 ? (intrusion <= 0.02 ? 'no bubbles' : streamed ? 'no bubbles — liquid has run back into the capillary' : 'no bubbles yet — liquid stands in the capillary')
     : steady < 2 ? 'an occasional bubble' : 'a rapid, continuous stream';
   return (
     <div className="mb-3 rounded-xl border border-white/5 bg-black/20 p-3">

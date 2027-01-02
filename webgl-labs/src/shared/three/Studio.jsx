@@ -22,9 +22,9 @@ export function Studio({ benchRadius = 3, shadowScale = 4, benchColour = '#0c132
       <ambientLight intensity={0.45} />
       <directionalLight position={[3, 5, 4]} intensity={1.15} castShadow={!probing} shadow-mapSize={1024} />
       {probing ? null : (
-        <ContactShadows position={[0, 0.002, 0]} opacity={0.42} scale={shadowScale} blur={2.4} far={1.6} resolution={512} />
+        <ContactShadows userData={{ scenery: true }} position={[0, 0.002, 0]} opacity={0.42} scale={shadowScale} blur={2.4} far={1.6} resolution={512} />
       )}
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
+      <mesh rotation-x={-Math.PI / 2} receiveShadow userData={{ scenery: true }}>
         <circleGeometry args={[benchRadius, 64]} />
         <meshStandardMaterial color={benchColour} roughness={0.88} metalness={0.04} />
       </mesh>

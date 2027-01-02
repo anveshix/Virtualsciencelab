@@ -439,7 +439,7 @@ export function MeltingPointHUD() {
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-4 overflow-y-auto p-4 md:p-6">
       <div className="flex flex-col items-start gap-4 xl:flex-row xl:justify-between">
         <div className="pointer-events-auto"><Controls /></div>
-        <header className="pointer-events-none hidden select-none text-right lg:block">
+        <header className="pointer-events-none hidden select-none text-right xl:block">
           <h1 className="text-lg font-semibold tracking-tight text-slate-100">
             Determination of the melting point of an organic compound
           </h1>

@@ -9,3 +9,17 @@ body {
 /* The observation table scrolls; the page never does. */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.28); border-radius: 999px; }
+
+/* Side by side (xl) the panels float over the bench. Narrower, they would bury it. */
+.bench-view, .bench-hud { position: absolute; inset: 0; }
+.bench-hud { pointer-events: none; }
+/* Wide screens: the notebook waits below the fold, only its heading showing, so it never buries the bottom of the bench. */
+@media (min-width: 1280px) {
+  .bench-hud > div > div:first-child { min-height: calc(100dvh - 6rem); flex-shrink: 0; }
+}
+@media (max-width: 1279.98px) {
+  .bench-stage { display: flex; flex-direction: column; }
+  .bench-view { position: relative; inset: auto; height: 46dvh; min-height: 230px; flex: none; }
+  .bench-hud { position: relative; inset: auto; flex: 1; min-height: 0; pointer-events: auto; }
+  .bench-hud > div { pointer-events: auto; }
+}

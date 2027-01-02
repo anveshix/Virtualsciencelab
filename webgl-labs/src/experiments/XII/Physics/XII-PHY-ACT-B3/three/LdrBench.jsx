@@ -91,7 +91,7 @@ export function LdrBench({ useStore }) {
   return (
     <>
       <Light useStore={useStore} />
-      <Box size={[1.5, 0.04, 0.9]} position={[0, -0.02, 0.15]} colour="#3b2f24" rough={0.85} metal={0} />
+      <Box userData={{ scenery: true }} size={[1.5, 0.04, 0.9]} position={[0, -0.02, 0.15]} colour="#3b2f24" rough={0.85} metal={0} />
       <group scale={SC}>
         <Box size={[1.4, RAIL, 0.2]} position={[0, RAIL / 2, 0]} colour="#6b5536" rough={0.8} metal={0} />
         <Rule length={1.3} units={130} major={10} minor={1} position={[0, RAIL + 0.004, 0.075]} width={0.045} thickness={0.008} />

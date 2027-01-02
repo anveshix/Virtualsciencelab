@@ -1,5 +1,5 @@
 /**
- * LabShell — canvas underneath, DOM on top, one source of truth beneath both.
+ * LabShell — canvas underneath, DOM on top (beneath it on narrow screens), one source of truth beneath both.
  *
  * Takes a bench's spec (see ui/SpecHUD.jsx) and mounts the scene and the
  * interface. It also owns the one thing every bench would otherwise repeat: the
@@ -13,6 +13,8 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, PerspectiveCamera } from '@react-three/drei';
 import { ACESFilmicToneMapping, SRGBColorSpace } from 'three';
 import { SpecHUD } from './ui/SpecHUD.jsx';
+import { BenchStage } from './ui/BenchStage.jsx';
+import { FitView } from './three/FitView.jsx';
 import { exposeForProbe, isProbe } from './probe.js';
 
 /** Advance the engine by the real frame time. The store clamps dt itself —
@@ -33,11 +35,12 @@ export default function LabShell({ spec }) {
   };
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden" style={{ background }}>
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{ background: `radial-gradient(circle at 50% 32%, ${glow}, transparent 62%)` }}
-      />
+    <BenchStage
+      background={background}
+      title={spec.title}
+      glow={`radial-gradient(circle at 50% 32%, ${glow}, transparent 62%)`}
+      hud={<SpecHUD spec={spec} />}
+      view={(
       <Canvas
         shadows={!probing}
         /* A software rasteriser cannot afford a full-resolution frame, and no
@@ -64,8 +67,9 @@ export default function LabShell({ spec }) {
         />
         <Ticker store={store} />
         <Scene />
+        <FitView />
       </Canvas>
-      <SpecHUD spec={spec} />
-    </div>
+      )}
+    />
   );
 }

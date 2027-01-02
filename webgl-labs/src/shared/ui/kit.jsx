@@ -52,7 +52,7 @@ export function Segmented({ options, value, onChange, disabled }) {
           aria-pressed={value === o.value}
           onClick={() => !disabled && onChange(o.value)}
           style={o.swatch ? { backgroundColor: o.swatch, color: o.swatchText ?? '#0b1220' } : undefined}
-          className={`min-w-[2.5rem] flex-1 rounded-lg px-2 py-1.5 text-xs transition ${
+          className={`min-w-min flex-1 rounded-lg px-2 py-1.5 text-xs transition ${
             o.swatch
               ? `font-semibold ${value === o.value ? 'ring-2 ring-white' : 'opacity-90 hover:opacity-100'}`
               : value === o.value ? 'bg-sky-400/20 text-sky-100' : 'text-slate-400 hover:bg-white/5'}`}

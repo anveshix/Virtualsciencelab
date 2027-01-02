@@ -278,7 +278,7 @@ function Instruments() {
         <div className="mt-0.5 text-[11px] leading-snug opacity-80">{status.detail}</div>
       </motion.div>
 
-      <FusionTubeLens rate={d.bubbleRate} intrusion={d.intrusion} level={Math.min(1, Math.max(0.08, 1 - d.boiledAwayPercent / 100))} colour={d.liquid.colour} />
+      <FusionTubeLens rate={d.bubbleRate} intrusion={d.intrusion} level={Math.min(1, Math.max(0.08, 1 - d.boiledAwayPercent / 100))} colour={d.liquid.colour} streamed={onset !== null} />
 
       <div className="mb-3 rounded-xl border border-white/5 bg-black/20 p-3">
         <div className="mb-1 text-[10px] uppercase tracking-wider text-slate-500">Thermometer</div>
@@ -441,7 +441,7 @@ export function BoilingPointHUD() {
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-4 overflow-y-auto p-4 md:p-6">
       <div className="flex flex-col items-start gap-4 xl:flex-row xl:justify-between">
         <div className="pointer-events-auto"><Controls /></div>
-        <header className="pointer-events-none hidden select-none text-right lg:block">
+        <header className="pointer-events-none hidden select-none text-right xl:block">
           <h1 className="ml-auto max-w-[34ch] text-balance text-lg font-semibold leading-snug tracking-tight text-slate-100">
             Determination of the boiling point of an organic compound
           </h1>

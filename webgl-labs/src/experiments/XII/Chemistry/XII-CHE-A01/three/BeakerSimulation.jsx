@@ -245,7 +245,7 @@ export function BeakerSimulation() {
 
       <ambientLight intensity={0.35} />
       <directionalLight position={[2.5, 4, 3]} intensity={1.1} castShadow shadow-mapSize={1024} />
-      <ContactShadows position={[0, 0.001, 0]} opacity={0.42} scale={5} blur={2.4} far={1.2} resolution={512} />
+      <ContactShadows userData={{ scenery: true }} position={[0, 0.001, 0]} opacity={0.42} scale={5} blur={2.4} far={1.2} resolution={512} />
 
       {/* Bench */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} receiveShadow>

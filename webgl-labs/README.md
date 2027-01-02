@@ -3,7 +3,9 @@
 Physics-driven simulations for the CBSE practical syllabus. Each bench solves
 its governing law every frame; none of them looks an answer up from a table.
 
-Open `index.html` and pick a bench, or go straight to one:
+All 100 CBSE experiments have a bench; the catalogue, kit by kit, is in
+[`../docs/LAB-GAPS.md`](../docs/LAB-GAPS.md). Open `index.html` and pick one, or
+go straight to one by its code (`#/<code>`). A few, by way of example:
 
 | Route | Experiment | The law doing the work |
 | --- | --- | --- |

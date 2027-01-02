@@ -1,5 +1,5 @@
 /**
- * LabShell — canvas underneath, DOM on top, one source of truth beneath both.
+ * LabShell — canvas underneath, DOM on top (beneath it on narrow screens), one source of truth beneath both.
  *
  * Takes a bench's spec (see ui/SpecHUD.jsx) and mounts the scene and the
  * interface. It also owns the one thing every bench would otherwise repeat: the
@@ -8,11 +8,16 @@
  *   camera   { position, fov, target, min, max, polar: [min, max] }
  *   fog      [near, far]
  *   glow     the colour of the radial wash behind the canvas
+ *   lift     how brightly the wall behind is lit, 0 to 1 (default 0.8; low for work with faint light)
  */
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, PerspectiveCamera } from '@react-three/drei';
 import { ACESFilmicToneMapping, SRGBColorSpace } from 'three';
 import { SpecHUD } from './ui/SpecHUD.jsx';
+import { BenchStage } from './ui/BenchStage.jsx';
+import { FitView } from './three/FitView.jsx';
+import { Realism } from './three/Realism.jsx';
+import { Backdrop } from './three/Backdrop.jsx';
 import { exposeForProbe, isProbe } from './probe.js';
 
 /** Advance the engine by the real frame time. The store clamps dt itself —
@@ -33,11 +38,12 @@ export default function LabShell({ spec }) {
   };
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden" style={{ background }}>
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{ background: `radial-gradient(circle at 50% 32%, ${glow}, transparent 62%)` }}
-      />
+    <BenchStage
+      background={background}
+      title={spec.title}
+      glow={`radial-gradient(circle at 50% 32%, ${glow}, transparent 62%)`}
+      hud={<SpecHUD spec={spec} />}
+      view={(
       <Canvas
         shadows={!probing}
         /* A software rasteriser cannot afford a full-resolution frame, and no
@@ -54,7 +60,7 @@ export default function LabShell({ spec }) {
           if ('transmissionResolutionScale' in gl) gl.transmissionResolutionScale = probing ? 0.25 : 0.5;
         }}
       >
-        <color attach="background" args={[background]} />
+        <Backdrop base={background} lift={spec.lift} />
         {fog ? <fog attach="fog" args={[background, fog[0], fog[1]]} /> : null}
         <PerspectiveCamera makeDefault position={cam.position} fov={cam.fov} near={0.02} far={60} />
         <OrbitControls
@@ -64,8 +70,10 @@ export default function LabShell({ spec }) {
         />
         <Ticker store={store} />
         <Scene />
+        <FitView />
+        <Realism />
       </Canvas>
-      <SpecHUD spec={spec} />
-    </div>
+      )}
+    />
   );
 }

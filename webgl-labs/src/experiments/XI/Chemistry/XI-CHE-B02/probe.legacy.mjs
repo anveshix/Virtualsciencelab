@@ -10,6 +10,7 @@
  *   BASE=http://localhost:4173 CHROME_PATH=/path/to/chrome node verify-render-boiling-point.mjs
  */
 import { chromium } from 'playwright';
+import { bathAmber, threadShowsThroughBath } from '../../../../../tools/probe-kit.mjs';
 
 const BASE = process.env.BASE ?? 'http://localhost:4173';
 const failures = [];
@@ -35,7 +36,8 @@ const canvasStats = (page) => page.evaluate(() => new Promise((resolve) => {
     const cv = document.querySelector('canvas');
     const gl = cv.getContext('webgl2') || cv.getContext('webgl');
     const lum = (b, i) => b[i] * 0.299 + b[i + 1] * 0.587 + b[i + 2] * 0.114;
-    const S = 64;
+    /* A tenth of the height, so the block stays on the tube whatever size the bench is drawn at. */
+    const S = Math.max(8, Math.round(cv.height / 10));
     const mid = new Uint8Array(S * S * 4);
     gl.readPixels(Math.floor(cv.width / 2 - S / 2), Math.floor(cv.height / 2 - S / 2),
       S, S, gl.RGBA, gl.UNSIGNED_BYTE, mid);
@@ -72,6 +74,7 @@ async function determine(page, { budgetMs = 300000, heatFast = true } = {}) {
   let text = '';
   let slowed = false;
   let flameOff = false;
+  let sawStream = false;
   const bp = await read(page, 'boiling-point');
 
   /* Every evaluate() competes with the renderer for the main thread, and on a
@@ -85,9 +88,10 @@ async function determine(page, { budgetMs = 300000, heatFast = true } = {}) {
         const t = el.textContent.replace(/[^\d.-]/g, '');
         return t === '' || t === '-' || t === '.' ? NaN : Number(t);
       };
-      return { text: document.body.innerText, bath: v('bath'), onset: v('onset'), observed: v('observed') };
+      return { text: document.body.innerText, bath: v('bath'), onset: v('onset'), observed: v('observed'), lens: document.querySelector('[data-probe="fusion-lens"] desc')?.textContent ?? '' };
     });
     text = snap.text;
+    if (/rapid, continuous/.test(snap.lens)) sawStream = true;
     if (/cannot reach it/i.test(text) || /tube bumped/i.test(text)) break;
 
     if (!slowed && snap.bath >= bp - 12) { await setSlider(page, -1, 2); slowed = true; }
@@ -101,6 +105,7 @@ async function determine(page, { budgetMs = 300000, heatFast = true } = {}) {
 
   return {
     text,
+    sawStream,
     bath: await read(page, 'bath'),
     onset: await read(page, 'onset'),
     observed: await read(page, 'observed'),
@@ -140,18 +145,20 @@ check(noise.length === 0, `no console errors${noise.length ? `: ${noise[0].slice
 const px = await canvasStats(page);
 check(px.mean > 12, `the apparatus is drawn, not a black canvas (mean ${px.mean.toFixed(1)}/255)`);
 check(px.max - px.min > 60, `the frame has a scene in it (range ${(px.max - px.min).toFixed(0)})`);
-check(px.r > px.b * 1.10, `the paraffin bath renders amber (R ${px.r.toFixed(0)} vs B ${px.b.toFixed(0)})`);
 
 await page.getByRole('button', { name: '×120', exact: true }).click();
 
 /* ── 1 · Ethanol at 760 mm Hg, by the book ─────────────────────────────────── */
 let text = await panel(page);
 check(/Ethanol/i.test(text), 'ethanol is on the bench by default');
+check(!/run back/.test(await page.locator('[data-probe="fusion-lens"] desc').textContent()), 'before heating, nothing has run back');
 check(Math.abs((await read(page, 'boiling-point')) - 78.3) < 1.0, 'and it boils at the Antoine 78.3 °C');
 check(Math.abs((await read(page, 'trouton')) - 116) < 8, 'Trouton reports it associated, at about 116 J/mol·K');
 
 const r1 = await determine(page);
 check(Number.isFinite(r1.observed), 'the determination completes');
+check(/run back/.test(await page.locator('[data-probe="fusion-lens"] desc').textContent()), 'with the flame away the liquid runs back up the capillary in the lens');
+check(r1.sawStream, 'and the lens showed the rapid, continuous stream on the way');
 check(Math.abs(r1.observed - 78.3) < 2.0, `and reads 78.3 °C (got ${r1.observed})`);
 /* At 2 °C/min the two readings coincide, and that is the point rather than a
    weakness: heat slowly enough and the stream ceases where it started. The
@@ -207,6 +214,12 @@ check(!Number.isFinite(r5.observed), 'and there is no reading to take, because t
 await page.getByRole('button', { name: 'Record trial', exact: true }).click();
 const rows = await page.locator('tbody tr').allInnerTexts();
 check(rows.some((t) => /bumped — discard/i.test(t)), 'the notebook records the failure rather than hiding it');
+
+/* ── The bath must not hide what stands in it ───────────────────────────── */
+const oil = await bathAmber(page, BASE, 'XI-CHE-B02');
+check(oil.share > 0.3, `the paraffin bath renders amber, not grey: ${(oil.share * 100).toFixed(0)} % of the oil column reads amber`);
+const seen = await threadShowsThroughBath(page, BASE, 'XI-CHE-B02');
+check(seen.risen > seen.still + 40, `the thermometer shows through the bath: its rising thread changed ${seen.risen} pixels (${seen.still} at rest)`);
 
 await browser.close();
 

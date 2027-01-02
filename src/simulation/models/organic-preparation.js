@@ -25,7 +25,7 @@ export const PREPARATIONS = {
   acetanilide: { label: 'Acetanilide (from aniline + acetic anhydride)', mp: 114.3, crudeYieldPct: 78, recrystallisedYieldPct: 62 },
   dibenzalacetone: { label: 'Dibenzalacetone (from benzaldehyde + acetone, aldol condensation)', mp: 112.0, crudeYieldPct: 70, recrystallisedYieldPct: 55 },
   pNitroacetanilide: { label: 'p-Nitroacetanilide (nitration of acetanilide)', mp: 214.0, crudeYieldPct: 65, recrystallisedYieldPct: 48 },
-  anilineYellow: { label: 'Aniline yellow (diazotisation + coupling with N,N-dimethylaniline)', mp: 128.0, crudeYieldPct: 60, recrystallisedYieldPct: 42 },
+  anilineYellow: { label: 'Aniline yellow (diazotisation, coupling with aniline, rearrangement)', mp: 126.0, crudeYieldPct: 60, recrystallisedYieldPct: 42 },
 };
 
 export const defaults = { preparation: 'acetanilide', startingMassG: 3.0, iceCold: true, secondRecrystallisation: false, coolingAdequate: true };

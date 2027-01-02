@@ -34,9 +34,11 @@ const vertexShader = /* glsl */ `
   varying vec3 vLocal;
   varying vec3 vWorldNormal;
   varying vec3 vViewLocal;       // eye → fragment, in the vessel's own space
+  varying vec3 vLocalN;          // the lathe's own normal: tells the floor from the wall
 
   void main() {
     vLocal = position;
+    vLocalN = normal;
     vWorldNormal = normalize(mat3(modelMatrix) * normal);
     vec3 camLocal = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
     vViewLocal = normalize(position - camLocal);
@@ -49,6 +51,7 @@ const fragmentShader = /* glsl */ `
   varying vec3 vLocal;
   varying vec3 vWorldNormal;
   varying vec3 vViewLocal;
+  varying vec3 vLocalN;
 
   uniform float uTime;
   uniform vec3  uAbsorb;         // α per RGB channel, per scene unit of path
@@ -62,6 +65,12 @@ const fragmentShader = /* glsl */ `
   uniform vec4  uPrecip;         // rgb colour of a suspended phase, a = amount
   uniform vec4  uBed;            // rgb colour of a settled bed, a = its height
   uniform float uSparkle;        // 0…1 dissolved gas coming out of solution
+  uniform vec2  uLayerY;         // an immiscible second liquid fills this band of the vessel (lo, hi); hi ≤ lo: none
+  uniform vec3  uLayerAbsorb;    // α per RGB channel of that liquid, per scene unit of path
+  uniform vec2  uRingY;          // a thin ring where two liquids meet: centre and half-thickness of the band (half-thickness 0: none)
+  uniform vec3  uRingAbsorb;     // α per RGB channel of the ring, per scene unit of path, on top of whatever liquid it sits in
+  uniform float uSurfaceView;    // 1: the floor and the far wall are seen THROUGH THE SURFACE (see main), 0: the original look
+  uniform float uMinPath;        // the shortest path a colour is judged through (a shallow flask on a white tile); 0: the chord alone
   uniform vec3  uRoom;           // radiance of the room behind the vessel
 
   float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -92,6 +101,20 @@ const fragmentShader = /* glsl */ `
                 : d.y < -1e-4 ? (uBaseY - vLocal.y) / d.y : 1e3;
     float path = max(0.0, min(tSide, max(tVert, 0.0)));
 
+    /*
+     * Looking down into a shallow pool you see the floor and the far wall through the surface, not through the near wall. For those fragments the liquid the ray
+     * has crossed is the stretch from the surface down to the fragment (a near-wall fragment, drawn in front of them wherever the ray came in through the wall,
+     * keeps the chord above). Without this a pool a centimetre deep, in a beaker five wide, shows a white floor above its coloured band.
+     */
+    if (uSurfaceView > 0.5) {
+      bool floorish = abs(vLocalN.y) > 0.6;
+      bool farWall = dot(vLocal.xz, d.xz) > 0.0;
+      if (floorish || farWall) path = d.y < -1e-3 ? max(0.0, (uTopY - vLocal.y) / -d.y) : 0.0;
+    }
+
+    /* Light that reaches the eye from a shallow flask has crossed it, bounced off the tile under it and crossed it again: never less than this. */
+    path = max(path, uMinPath);
+
     /* Stirring and mixing stir the optical path itself. */
     float cell = noise(vLocal * vec3(34.0, 22.0, 34.0) + vec3(0.0, -uTime * (0.3 + 2.0 * uAgitation), 0.0));
     float wob = (cell - 0.5) * (0.30 * uSchlieren + 0.08 * uAgitation);
@@ -99,6 +122,11 @@ const fragmentShader = /* glsl */ `
 
     /* Beer–Lambert, against the room behind. */
     vec3 T = exp(-uAbsorb * path);
+    float hasLayer = step(0.0005, uLayerY.y - uLayerY.x);
+    float inLayer = hasLayer * step(uLayerY.x, vLocal.y) * (1.0 - step(uLayerY.y, vLocal.y));
+    T = mix(T, exp(-uLayerAbsorb * path), inLayer);
+    float inRing = step(0.0005, uRingY.y) * (1.0 - smoothstep(uRingY.y * 0.55, uRingY.y, abs(vLocal.y - uRingY.x)));
+    T *= mix(vec3(1.0), exp(-uRingAbsorb * path), inRing);
     vec3 colour = uRoom * T;
 
     /* Turbidity: scattering whitens rather than tints. */
@@ -113,6 +141,10 @@ const fragmentShader = /* glsl */ `
     float bedTop = uBed.a * (1.0 + 0.10 * (noise(vLocal * 40.0) - 0.5));
     float inBed = 1.0 - smoothstep(bedTop - 0.012, bedTop + 0.012, vLocal.y);
     colour = mix(colour, uBed.rgb * uRoom * (0.82 + 0.28 * noise(vLocal * 60.0)), inBed * step(0.0005, uBed.a));
+
+    /* The line where the two liquids meet: a thin bright seam. */
+    float seam = hasLayer * (1.0 - smoothstep(0.0, 0.007, min(abs(vLocal.y - uLayerY.x), abs(vLocal.y - uLayerY.y))));
+    colour += vec3(0.07, 0.08, 0.10) * seam;
 
     /* Dissolved gas leaving solution: bright points through the liquid. */
     float fizz = smoothstep(0.93, 1.0, noise(vLocal * 70.0 + vec3(0.0, -uTime * 3.0, 0.0)));
@@ -151,6 +183,12 @@ export const LiquidMaterial = shaderMaterial(
     uPrecip: new THREE.Vector4(0.9, 0.9, 0.9, 0),
     uBed: new THREE.Vector4(0.9, 0.9, 0.9, 0),
     uSparkle: 0,
+    uLayerY: new THREE.Vector2(0, 0),
+    uLayerAbsorb: new THREE.Vector3(0, 0, 0),
+    uRingY: new THREE.Vector2(0, 0),
+    uRingAbsorb: new THREE.Vector3(0, 0, 0),
+    uSurfaceView: 0,
+    uMinPath: 0,
     uRoom: new THREE.Color(0.96, 0.97, 1.0),
   },
   vertexShader,
@@ -172,6 +210,10 @@ extend({ LiquidMaterial });
  *   topY n           surface height            meniscus n        climb height
  *   agitation n      schlieren n               sparkle n
  *   precip [r,g,b,a] bed [r,g,b,height]        time n
+ *   layerY [lo,hi]   a band (object-space y) filled by a second, immiscible liquid with absorption layerAbsorb [r,g,b]; [0,0] = none
+ *   ringY [y,half]   a thin band centred at y, with absorption ringAbsorb [r,g,b] on top of the liquid it is in (the ring where two liquids meet); half 0 = none
+ *   surfaceView 0|1  1 = colour the floor and the far wall by the liquid above them (shallow pools seen from above); 0 = the original look
+ *   minPath n        never colour a path shorter than this (scene units): a titration flask must show the colour it is judged by
  */
 export function setLiquid(mat, p) {
   if (!mat) return;
@@ -186,6 +228,12 @@ export function setLiquid(mat, p) {
   if (p.agitation !== undefined) u.uAgitation.value = p.agitation;
   if (p.schlieren !== undefined) u.uSchlieren.value = p.schlieren;
   if (p.sparkle !== undefined) u.uSparkle.value = p.sparkle;
+  if (p.surfaceView !== undefined) u.uSurfaceView.value = p.surfaceView;
+  if (p.minPath !== undefined) u.uMinPath.value = p.minPath;
+  if (p.layerY) u.uLayerY.value.set(p.layerY[0], p.layerY[1]);
+  if (p.layerAbsorb) u.uLayerAbsorb.value.set(p.layerAbsorb[0], p.layerAbsorb[1], p.layerAbsorb[2]);
+  if (p.ringY) u.uRingY.value.set(p.ringY[0], p.ringY[1]);
+  if (p.ringAbsorb) u.uRingAbsorb.value.set(p.ringAbsorb[0], p.ringAbsorb[1], p.ringAbsorb[2]);
   if (p.precip) u.uPrecip.value.set(p.precip[0], p.precip[1], p.precip[2], p.precip[3]);
   if (p.bed) u.uBed.value.set(p.bed[0], p.bed[1], p.bed[2], p.bed[3]);
 }

@@ -117,7 +117,8 @@ data/experiments/      one JSON per practical: theory, apparatus, procedure,
         realism.js   materials + lighting        interact.js  pointer + drag handles
    └─ src/assessment    scoring, viva
                               ↓
-      src/core         state machine, routing
+      src/core         machine.js + the state machines built on it: lab lifecycle, clock,
+                        service worker, experiment progress (docs/STATE-MACHINES.md)
       src/components   graph plotting
       src/offline      IndexedDB
       src/main.js      wires curriculum → model → renderer → DOM (the only DOM writer)
@@ -185,6 +186,17 @@ model has never had), the fuse position and the earthing in the household-circui
 four solids in the specific-heat calorimeter, and the dilution test of the emulsion practical,
 which is half that experiment and changed nothing on the bench at all. All of them now redraw.
 
+**`npm run audit:layout` — does the lab page lay itself out like a lab?**
+
+Three promises, checked in a real browser at the widths people use. The title never strands a
+word on a line of its own (it did, at 640 px and from 1020 to 1160 px: "compound" alone, under
+the boiling-point title — the audit finds it again if the fix is switched off). From 641 px up
+the apparatus is on the left and one panel on the right — Controls, Table and Graph as its three
+tabs, exactly as tall as the apparatus and scrolling inside itself — and only a phone stacks, with
+the tab bar gone and every panel showing. Nothing overflows sideways at any of them. By default it
+takes the five longest titles and the boiling point at thirteen widths; `--all` takes every
+published lab at a phone, a tablet and a laptop.
+
 **`npm run audit:journey` — can a student get from opening a lab to a result?**
 
 This drives the real application in a real browser and walks the whole journey: open, see the
@@ -199,6 +211,20 @@ It is the slowest check here and the only one that can still be defeated by a pr
 cannot infer; where a procedure is genuinely not inferable, the experiment declares it in
 `simulation.goldenProcedure` rather than leaving an audit to guess and report a sound model as
 broken.
+
+**`npm run audit:machines` — is the app's state trustworthy?**
+
+Anything the app does over time — a lab loading, running, failing and recovering; the clock; saving
+to the device; the service worker — is an explicit state machine (`src/core/machine.js`,
+catalogue and diagrams in `docs/STATE-MACHINES.md`). Each is readable from the page
+(`html[data-lab="ready"]`, `data-clock`, `data-persist`, `data-sw`, `data-experiment`) and from a console or
+a test: `__vlab.snapshot()` returns every machine's state, context and the events it would accept right now —
+wait for a state instead of sleeping. This audit walks each machine, checks the rebuilt experiment
+journey against the implementation it replaced, proves that everything the app imports is in the
+service worker's precache list (a missing module kills the first offline start), warns about any *new*
+hand-rolled state variable, and replays in a browser the four defects this work removed: leaving a lab
+that is still loading, two quick openings, a failed IndexedDB open, and starting offline.
+`--no-browser` runs the pure part in seconds.
 
 **The rest**, each a few seconds:
 

@@ -6,6 +6,10 @@ import { Canvas } from '@react-three/fiber';
 import { OrbitControls, PerspectiveCamera } from '@react-three/drei';
 import { ACESFilmicToneMapping, SRGBColorSpace } from 'three';
 import { exposeForProbe } from '../../../../shared/probe.js';
+import { BenchStage } from '../../../../shared/ui/BenchStage.jsx';
+import { FitView } from '../../../../shared/three/FitView.jsx';
+import { Realism } from '../../../../shared/three/Realism.jsx';
+import { Backdrop } from '../../../../shared/three/Backdrop.jsx';
 import { useCrystallisationEngine } from './engine/useCrystallisationEngine.js';
 import { CrystallisationSimulation } from './three/CrystallisationSimulation.jsx';
 import { CrystallisationHUD } from './ui/CrystallisationHUD.jsx';
@@ -15,9 +19,11 @@ exposeForProbe('XI-CHE-B03', useCrystallisationEngine);
 
 export default function CrystallisationLab() {
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-[#070b14]">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_32%,rgba(56,189,248,0.09),transparent_62%)]" />
-
+    <BenchStage
+      title="Purification by crystallisation"
+      glow="radial-gradient(circle at 50% 32%,rgba(56,189,248,0.09),transparent 62%)"
+      hud={<CrystallisationHUD />}
+      view={(
       <Canvas
         shadows dpr={[1, 2]}
         gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
@@ -28,9 +34,9 @@ export default function CrystallisationLab() {
           if ('transmissionResolutionScale' in gl) gl.transmissionResolutionScale = 0.5;
         }}
       >
-        <color attach="background" args={['#070b14']} />
+        <Backdrop base="#070b14" />
         <fog attach="fog" args={['#070b14', 3, 9]} />
-        <PerspectiveCamera makeDefault position={[0.15, 0.30, 1.35]} fov={36} near={0.02} far={30} />
+        <PerspectiveCamera makeDefault position={[0.17, 0.36, 1.6]} fov={36} near={0.02} far={30} />
         <OrbitControls
           makeDefault enablePan
           minDistance={0.25} maxDistance={4}
@@ -38,9 +44,10 @@ export default function CrystallisationLab() {
           target={[0, 0.02, 0]} enableDamping dampingFactor={0.08}
         />
         <CrystallisationSimulation />
+        <FitView />
+        <Realism />
       </Canvas>
-
-      <CrystallisationHUD />
-    </div>
+      )}
+    />
   );
 }

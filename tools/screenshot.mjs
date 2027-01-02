@@ -1,4 +1,5 @@
 import { chromium } from 'playwright';
+import { findChrome } from './lib/chrome.mjs';
 const args = process.argv.slice(2);
 let clickIdx = null, wait = 4500;
 const ids = [];
@@ -7,7 +8,7 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--wait') wait = +args[++i];
   else ids.push(args[i]);
 }
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome' });
+const browser = await chromium.launch({ executablePath: findChrome() });
 const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
 const errs = [];
 page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });

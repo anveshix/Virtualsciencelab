@@ -8,6 +8,9 @@ import { ACESFilmicToneMapping, SRGBColorSpace } from 'three';
 import { BeakerSimulation } from './three/BeakerSimulation.jsx';
 import { LabHUD } from './ui/LabHUD.jsx';
 import { exposeForProbe } from '../../../../shared/probe.js';
+import { BenchStage } from '../../../../shared/ui/BenchStage.jsx';
+import { FitView } from '../../../../shared/three/FitView.jsx';
+import { Realism } from '../../../../shared/three/Realism.jsx';
 import { useChemistryEngine } from './engine/useChemistryEngine.js';
 
 /* Opt-in only: /?probe=1#/XII-CHE-A01 */
@@ -15,10 +18,11 @@ exposeForProbe('XII-CHE-A01', useChemistryEngine);
 
 export default function SurfaceChemistryLab() {
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-[#070b14]">
-      {/* A dark room, because you cannot see a Tyndall cone in a bright one. */}
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(56,189,248,0.10),transparent_60%)]" />
-
+    <BenchStage
+      title="Coagulation of colloids and the Tyndall effect"
+      glow="radial-gradient(circle at 50% 35%,rgba(56,189,248,0.10),transparent 60%)"
+      hud={<LabHUD />}
+      view={(
       <Canvas
         shadows
         dpr={[1, 2]}
@@ -48,9 +52,10 @@ export default function SurfaceChemistryLab() {
           target={[0, 0.05, 0]} enableDamping dampingFactor={0.08}
         />
         <BeakerSimulation />
+        <FitView />
+        <Realism />
       </Canvas>
-
-      <LabHUD />
-    </div>
+      )}
+    />
   );
 }

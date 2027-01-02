@@ -23,12 +23,13 @@
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Environment, Lightformer, ContactShadows } from '@react-three/drei';
 import { useBoilingPointEngine } from '../engine/useBoilingPointEngine.js';
 import { BATHS } from '../engine/vapour.js';
 import { BathShaderMaterial } from '../../../../../shared/three/BathShaderMaterial.jsx';
+import { INNER_GLASS, ORDER, SEE_THROUGH } from '../../../../../shared/three/seeThrough.js';
 import { FlameShaderMaterial } from '../../../../../shared/three/FlameShaderMaterial.jsx';
 import { FusionTubeShaderMaterial } from './FusionTubeShaderMaterial.jsx';
+import { Studio } from '../../../../../shared/three/Studio.jsx';
 
 void BathShaderMaterial; void FlameShaderMaterial; void FusionTubeShaderMaterial;
 
@@ -213,7 +214,7 @@ export function SiwoloboffSimulation() {
       swarm.theta[i] = Math.random() * Math.PI * 2;
     }
 
-    const rise = (0.10 + 0.55 * agitation);
+    const rise = (0.06 + 0.22 * agitation);          // slow enough for a chain of them to be in view at once
     const surface = TUBE_BOTTOM + LIQUID_H * level;
 
     for (let i = 0; i < BUBBLES; i += 1) {
@@ -226,8 +227,9 @@ export function SiwoloboffSimulation() {
       if (swarm.y[i] >= surface) { swarm.alive[i] = 0; continue; }
       /* A bubble wanders as it rises — it is not on rails. */
       swarm.theta[i] += dt * 2.2;
-      const wobble = Math.sin(swarm.theta[i]) * TUBE_R * 0.28;
-      swarm.p.set(wobble, swarm.y[i], Math.cos(swarm.theta[i] * 0.7) * TUBE_R * 0.22);
+      const spread = Math.min(1, (swarm.y[i] - CAP_BOTTOM) / 0.05);          // they leave the mouth in single file
+      const wobble = Math.sin(swarm.theta[i]) * TUBE_R * 0.28 * spread;
+      swarm.p.set(wobble, swarm.y[i], Math.cos(swarm.theta[i] * 0.7) * TUBE_R * 0.22 * spread);
       swarm.m.compose(swarm.p, swarm.q, swarm.s.setScalar(swarm.r[i]));
       mesh.setMatrixAt(i, swarm.m);
     }
@@ -236,26 +238,13 @@ export function SiwoloboffSimulation() {
 
   return (
     <group position={[0, -1.15, 0]}>
-      <Environment resolution={256} frames={1}>
-        <Lightformer form="rect" intensity={3.0} position={[0, 4.5, 3]} scale={[8, 8, 1]} />
-        <Lightformer form="rect" intensity={1.3} position={[-4, 2.4, 1]} scale={[4, 6, 1]} rotation-y={Math.PI / 2.3} />
-        <Lightformer form="rect" intensity={0.9} position={[4, 2.0, -1]} scale={[4, 6, 1]} rotation-y={-Math.PI / 2.3} />
-      </Environment>
-
-      <ambientLight intensity={0.42} />
-      <directionalLight position={[3, 5, 4]} intensity={1.15} castShadow shadow-mapSize={1024} />
-      <ContactShadows position={[0, 0.002, 0]} opacity={0.4} scale={7} blur={2.6} far={2} resolution={512} />
-
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
-        <circleGeometry args={[4, 64]} />
-        <meshStandardMaterial color="#0c1322" roughness={0.88} metalness={0.04} />
-      </mesh>
+      <Studio benchRadius={4} shadowScale={7} />
 
       {/* The bath, drawn before the glass so the glass has it to refract. */}
-      <mesh geometry={stemOil} position={[0, STEM_BOTTOM, 0]}>
+      <mesh geometry={stemOil} position={[0, STEM_BOTTOM, 0]} renderOrder={ORDER.bath} userData={{ probe: 'bath' }}>
         <bathShaderMaterial ref={bathMat} key={BathShaderMaterial.key} />
       </mesh>
-      <mesh geometry={armOil}>
+      <mesh geometry={armOil} renderOrder={ORDER.bath}>
         <bathShaderMaterial key={`${BathShaderMaterial.key}-arm2`} uDepth={ARM_R * 2} />
       </mesh>
 
@@ -282,13 +271,13 @@ export function SiwoloboffSimulation() {
 
       {/* Thermometer, bulb level with the charge. */}
       <group position={[-0.055, 0, 0]}>
-        <mesh position={[0, BULB_Y, 0]}>
+        <mesh position={[0, BULB_Y, 0]} renderOrder={ORDER.glass}>
           <sphereGeometry args={[BULB_R, 32, 24]} />
-          <meshPhysicalMaterial transparent transmission={0.92} thickness={0.05} ior={1.474} roughness={0.07} />
+          <meshPhysicalMaterial {...INNER_GLASS} />
         </mesh>
-        <mesh position={[0, (SCALE_BOTTOM + SCALE_TOP + 0.2) / 2, 0]}>
+        <mesh position={[0, (SCALE_BOTTOM + SCALE_TOP + 0.2) / 2, 0]} renderOrder={ORDER.glass}>
           <cylinderGeometry args={[0.024, 0.024, SCALE_TOP + 0.2 - SCALE_BOTTOM, 28, 1, true]} />
-          <meshPhysicalMaterial transparent transmission={0.9} thickness={0.03} ior={1.474} roughness={0.06} side={THREE.DoubleSide} />
+          <meshPhysicalMaterial {...INNER_GLASS} side={THREE.DoubleSide} />
         </mesh>
         <mesh position={[0, BULB_Y, 0]}>
           <sphereGeometry args={[BULB_R * 0.82, 24, 18]} />
@@ -302,30 +291,27 @@ export function SiwoloboffSimulation() {
 
       {/* ── The fusion tube, its charge, and the capillary ────────────────── */}
       <group position={[0.055, 0, 0]}>
-        <mesh position={[0, TUBE_BOTTOM + TUBE_H / 2, 0]}>
+        <mesh position={[0, TUBE_BOTTOM + TUBE_H / 2, 0]} renderOrder={ORDER.glass}>
           <cylinderGeometry args={[TUBE_R, TUBE_R, TUBE_H, 32, 1, true]} />
-          <meshPhysicalMaterial
-            transparent transmission={0.96} thickness={0.02} ior={1.474}
-            roughness={0.05} side={THREE.DoubleSide}
-          />
+          <meshPhysicalMaterial {...INNER_GLASS} side={THREE.DoubleSide} />
         </mesh>
-        <mesh position={[0, TUBE_BOTTOM, 0]}>
+        <mesh position={[0, TUBE_BOTTOM, 0]} renderOrder={ORDER.glass}>
           <sphereGeometry args={[TUBE_R, 28, 18, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} />
-          <meshPhysicalMaterial transparent transmission={0.96} thickness={0.02} ior={1.474} roughness={0.05} />
+          <meshPhysicalMaterial {...INNER_GLASS} />
         </mesh>
 
-        <mesh geometry={chargeGeo} position={[0, TUBE_BOTTOM, 0]}>
+        <mesh geometry={chargeGeo} position={[0, TUBE_BOTTOM, 0]} renderOrder={ORDER.charge}>
           <fusionTubeShaderMaterial ref={liquidMat} key={FusionTubeShaderMaterial.key} />
         </mesh>
 
         {/* The capillary: sealed end up, mouth down near the bottom. */}
-        <mesh position={[0, CAP_BOTTOM + CAP_H / 2, 0]}>
+        <mesh position={[0, CAP_BOTTOM + CAP_H / 2, 0]} renderOrder={ORDER.glass}>
           <cylinderGeometry args={[CAP_R, CAP_R, CAP_H, 18, 1, true]} />
-          <meshPhysicalMaterial transparent transmission={0.95} thickness={0.008} ior={1.474} roughness={0.05} side={THREE.DoubleSide} />
+          <meshPhysicalMaterial {...INNER_GLASS} color="#ffffff" opacity={0.6} side={THREE.DoubleSide} />
         </mesh>
-        <mesh position={[0, CAP_BOTTOM + CAP_H, 0]}>
+        <mesh position={[0, CAP_BOTTOM + CAP_H, 0]} renderOrder={ORDER.glass}>
           <sphereGeometry args={[CAP_R, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          <meshPhysicalMaterial transparent transmission={0.95} thickness={0.008} ior={1.474} roughness={0.05} />
+          <meshPhysicalMaterial {...INNER_GLASS} color="#ffffff" opacity={0.6} />
         </mesh>
         {/* Liquid that has run back up inside it — the reading, made visible. */}
         <mesh ref={intrusion} position={[0, CAP_BOTTOM, 0]}>
@@ -333,9 +319,9 @@ export function SiwoloboffSimulation() {
           <meshStandardMaterial color="#cfe4f2" roughness={0.25} metalness={0.05} />
         </mesh>
 
-        <instancedMesh ref={bubbles} args={[undefined, undefined, BUBBLES]} frustumCulled={false}>
+        <instancedMesh ref={bubbles} args={[undefined, undefined, BUBBLES]} frustumCulled={false} renderOrder={ORDER.bubbles}>
           <sphereGeometry args={[1, 10, 8]} />
-          <meshStandardMaterial color="#eaf4ff" roughness={0.12} metalness={0.0} transparent opacity={0.72} />
+          <meshStandardMaterial color="#eaf4ff" emissive="#9fd3ff" emissiveIntensity={0.5} roughness={0.12} metalness={0} {...SEE_THROUGH} opacity={0.9} />
         </instancedMesh>
       </group>
 

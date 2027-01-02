@@ -1,0 +1,36 @@
+/** XII-CHE-D01 — the Nernst equation. */
+import { verifier } from '../../../../shared/station/verifyKit.mjs';
+import { useNernst } from './engine/useNernst.js';
+import { emf, gamma } from './engine/nernst.js';
+
+const v = verifier('XII-CHE-D01');
+const get = () => useNernst.getState();
+const base = { anode: 'zn', cathode: 'cu', anodeConc: 1, cathodeConc: 1, medium: 'kno3', T: 25 };
+v.close(emf(base), 1.105, 0.001, 'the Daniell cell at unit concentration');
+v.close(emf(base) - emf({ ...base, anodeConc: 0.1 }), -0.02958, 2e-4, 'a tenth as much zinc ion raises it 29.6 mV');
+v.close(emf({ ...base, cathode: 'ag' }) - emf({ ...base, cathode: 'ag', cathodeConc: 0.1 }), 0.0592, 5e-4, 'silver: two Ag+ for each Zn, 59 mV per tenfold');
+v.check(gamma(2, 1) < 0.05 && gamma(1, 0.001) > 0.95, 'activity coefficients from the tables');
+get().reset(); get().clearNotebook();
+v.check(get().record() === null, 'no reading without the salt bridge');
+get().setBridge('in');
+const read = (a, c, settle = 10) => { get().setAnodeConc(a); get().setCathodeConc(c); get().advance(settle); return get().record(); };
+for (const [a, c] of [[1, 1], [1, 0.1], [1, 0.01], [1, 0.001], [0.1, 1], [0.01, 1]]) read(a, c);
+let an = get().analysis;
+v.close(an.slope * 1000, -29.6, 1, 'the slope is 29.6 mV per tenfold');
+v.close(an.E0, 1.105, 0.004, 'and the intercept is the standard potential');
+v.close(an.electrons, 2, 0.06, 'two electrons');
+v.check(!an.flags.length, `a careful study is not faulted (${an.flags.join(' | ')})`);
+get().clearNotebook(); get().setMedium('water');
+for (const [a, c] of [[1, 1], [1, 0.1], [1, 0.01], [1, 0.001]]) read(a, c);
+v.check(Math.abs(get().analysis.slope) < 0.025 && get().analysis.flags.some((f) => /activity/.test(f)), `in water the line is flatter (${(get().analysis.slope * 1000).toFixed(1)} mV)`);
+get().clearNotebook(); get().setMedium('kno3'); get().setMeter('coil'); read(1, 1);
+v.check(get().rows[0].emf < 1.1 && get().analysis.flags.some((f) => /draws current/.test(f)), 'a low-resistance meter reads low');
+get().clearNotebook(); get().setMeter('digital'); get().setStrips('tarnished'); read(1, 1);
+v.check(get().rows[0].emf < 1.075 && get().analysis.flags.some((f) => /tarnished/i.test(f)), 'a tarnished strip reads low');
+get().clearNotebook(); get().setStrips('cleaned'); get().setAnodeConc(0.001); get().advance(0.5); get().record();
+v.check(get().analysis.flags.some((f) => /settled/.test(f)), 'a hasty reading is named');
+get().clearNotebook(); get().setAnode('cu'); get().setCathode('zn'); read(1, 1);
+v.check(get().rows[0].emf < 0 && get().analysis.flags.some((f) => /wrong way/.test(f)), 'swapped electrodes read backwards');
+get().setBridge('out'); get().advance(5);
+v.check(Math.abs(get().V) < 0.01, 'taking the bridge out drops the reading to nothing');
+v.done();

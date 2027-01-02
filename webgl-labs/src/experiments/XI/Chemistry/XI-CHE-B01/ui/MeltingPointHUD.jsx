@@ -8,13 +8,14 @@
  */
 import { memo, useMemo } from 'react';
 import { motion } from 'framer-motion';
+import { CapillaryLens } from './CapillaryLens.jsx';
 import {
   useMeltingPointEngine, selectDerived, selectStatus, selectLog,
   selectSinter, selectFirstDrop, selectLastCrystal,
   COMPOUNDS, BATHS, THERMOMETERS, UNKNOWNS,
 } from '../engine/useMeltingPointEngine.js';
 
-const GLASS = 'rounded-2xl border border-white/10 bg-white/[0.06] backdrop-blur-xl shadow-2xl shadow-black/40';
+const GLASS = 'rounded-2xl border border-white/10 bg-slate-950/80 backdrop-blur-xl shadow-2xl shadow-black/40';
 
 const TONE = {
   melted:         'text-emerald-300 border-emerald-400/40 bg-emerald-400/10',
@@ -40,13 +41,13 @@ function Field({ label, children }) {
 
 function Segmented({ options, value, onChange }) {
   return (
-    <div className="flex gap-1 rounded-xl border border-white/10 bg-slate-900/60 p-1">
+    <div className="flex flex-wrap gap-1 rounded-xl border border-white/10 bg-slate-900/60 p-1">
       {options.map((o) => (
         <button
           key={o.value}
           onClick={() => onChange(o.value)}
           title={o.hint}
-          className={`flex-1 rounded-lg px-2 py-1.5 text-xs transition ${
+          className={`min-w-min flex-1 rounded-lg px-2 py-1.5 text-xs transition ${
             value === o.value ? 'bg-sky-400/20 text-sky-100' : 'text-slate-400 hover:bg-white/5'
           }`}
         >
@@ -113,7 +114,7 @@ function Controls() {
   );
 
   return (
-    <div className={`${GLASS} w-full max-w-[23rem] shrink-0 p-4`}>
+    <div className={`${GLASS} w-full max-w-[23rem] xl:max-w-[21rem] 2xl:max-w-[23rem] shrink-0 p-4`}>
       <div className="mb-3 flex items-baseline justify-between">
         <h2 className="text-sm font-semibold tracking-tight text-slate-100">Bench</h2>
         <span className="text-[10px] uppercase tracking-widest text-slate-500">XI-CHE-B01</span>
@@ -268,11 +269,13 @@ function Instruments() {
   const sinterC = useMeltingPointEngine(selectSinter);
   const firstDropC = useMeltingPointEngine(selectFirstDrop);
   const lastCrystalC = useMeltingPointEngine(selectLastCrystal);
+  const melted = useMeltingPointEngine((s) => s.meltedFraction);
+  const loss = useMeltingPointEngine((s) => s.columnLoss);
   const tone = TONE[status.key] ?? TONE.heating;
   const range = firstDropC !== null && lastCrystalC !== null ? lastCrystalC - firstDropC : null;
 
   return (
-    <div className={`${GLASS} w-full max-w-[23rem] shrink-0 p-4`}>
+    <div className={`${GLASS} w-full max-w-[23rem] xl:max-w-[21rem] 2xl:max-w-[23rem] shrink-0 p-4`}>
       {/* Replaced outright rather than wrapped in <AnimatePresence mode="wait">.
           An exit animation keeps the OLD card mounted until it finishes, and
           framer-motion drives that off requestAnimationFrame — which on a slow
@@ -291,6 +294,8 @@ function Instruments() {
         <div className="text-sm font-semibold">{status.title}</div>
         <div className="mt-0.5 text-[11px] leading-snug opacity-80">{status.detail}</div>
       </motion.div>
+
+      <CapillaryLens melted={melted} loss={loss} colour={d.host.colour} habit={d.host.habit} />
 
       {/* The three temperatures, and why they are not the same number. */}
       <div className="mb-3 rounded-xl border border-white/5 bg-black/20 p-3">
@@ -434,11 +439,11 @@ export function MeltingPointHUD() {
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-4 overflow-y-auto p-4 md:p-6">
       <div className="flex flex-col items-start gap-4 xl:flex-row xl:justify-between">
         <div className="pointer-events-auto"><Controls /></div>
-        <header className="pointer-events-none hidden select-none text-right lg:block">
-          <h1 className="text-lg font-semibold tracking-tight text-slate-100">
+        <header className="pointer-events-none hidden select-none text-right xl:block">
+          <h1 className="line-clamp-2 text-base font-semibold leading-tight tracking-tight text-slate-100">
             Determination of the melting point of an organic compound
           </h1>
-          <p className="text-[11px] text-slate-400">
+          <p className="line-clamp-1 text-[11px] text-slate-400">
             CBSE Class XI · Unit 12 · every temperature solved from Schröder–van Laar, nothing scripted
           </p>
         </header>

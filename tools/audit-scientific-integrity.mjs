@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { isBalancedEquation } from '../src/utils/chemistry.js';
 import * as kinetics from '../src/simulation/models/reaction-kinetics.js';
 import * as titration from '../src/simulation/models/titration.js';
+import * as calorimetry from '../src/simulation/models/calorimetry.js';
+import * as clock from '../src/simulation/models/clock-reaction.js';
+import { PREPARATIONS } from '../src/simulation/models/organic-preparation.js';
 
 assert.equal(isBalancedEquation('H₂C₂O₄ + 2NaOH → Na₂C₂O₄ + 2H₂O'), true);
 assert.equal(isBalancedEquation('Na₂S₂O₃ + 2HCl → 2NaCl + SO₂ + S + H₂O'), true);
@@ -27,6 +30,28 @@ assert.ok(kinetics.reactionTimeS({ thioVolume: 25, waterVolume: 25, hclVolume: 5
 const { readFile } = await import('node:fs/promises');
 const { join } = await import('node:path');
 const troot = process.env.VLAB_ROOT || process.cwd();
+
+/* Accepted chemistry that was once wrong. Handbook heats of neutralisation (kJ/mol): the weak pairs were 5 kJ too small. */
+for (const [acid, base, want] of [['hcl', 'naoh', -57.1], ['ch3cooh', 'naoh', -55.4], ['hcl', 'nh4oh', -51.5]]) {
+  assert.ok(Math.abs(calorimetry.acceptedKJ({ mode: 'neutralisation', acid, base }) - want) < 0.5, `heat of neutralisation, ${acid} + ${base}`);
+}
+assert.ok(!/50\.6/.test(await readFile(join(troot, 'data/experiments/class-xii/XII-CHE-C02-enthalpy-neutralisation.json'), 'utf8')), 'the sheet quotes the old value for ethanoic acid');
+/* A clock nobody can time is not a clock. */
+assert.ok(clock.clockTimeS(clock.defaults) >= 15 && clock.clockTimeS(clock.defaults) <= 120, 'iodine clock at its default settings');
+assert.ok(clock.clockTimeS({ ...clock.defaults, kiVolume: 20, waterVolume: 0 }) >= 8, 'the fastest prescribed run can still be timed by hand');
+/* Every weighted part of the assessment has something in it: a sheet once lost its questions and its students could not score above 30. */
+const pub = JSON.parse(await readFile(join(troot, 'data/experiments/index.json'), 'utf8')).experiments.filter((e) => e.contentStatus === 'published');
+for (const entry of pub) {
+  const exp = JSON.parse(await readFile(join(troot, entry.file), 'utf8'));
+  const a = exp.assessment; if (!a) continue;
+  const has = { preLab: a.preLab?.length, duringLab: a.duringLab?.length, postLab: a.postLab?.length, viva: exp.viva?.length };
+  for (const [part, weight] of Object.entries(a.weights ?? { preLab: 25, duringLab: 25, postLab: 25, viva: 25 })) assert.ok(!weight || has[part], `${entry.id}: ${part} carries ${weight} marks and has no questions`);
+  assert.equal(entry.vivaCount, exp.viva?.length ?? 0, `${entry.id}: the catalogue index is stale — run npm run build:index`);
+  assert.equal(entry.procedureCount, exp.procedure?.length ?? 0, `${entry.id}: the catalogue index is stale — run npm run build:index`);
+}
+/* Aniline yellow is coupled with aniline: N,N-dimethylaniline gives butter yellow, a carcinogen. */
+assert.ok(!/dimethyl/i.test(PREPARATIONS.anilineYellow.label) && Math.abs(PREPARATIONS.anilineYellow.mp - 126) <= 2, 'aniline yellow: coupling component and melting point');
+assert.ok(!/dimethyl/i.test(await readFile(join(troot, 'data/experiments/class-xii/XII-CHE-G04-aniline-yellow.json'), 'utf8')), 'the aniline-yellow sheet names N,N-dimethylaniline');
 const tindex = JSON.parse(await readFile(join(troot, 'data/experiments/index.json'), 'utf8'));
 
 for (const entry of tindex.experiments.filter((e) => e.contentStatus === 'published')) {

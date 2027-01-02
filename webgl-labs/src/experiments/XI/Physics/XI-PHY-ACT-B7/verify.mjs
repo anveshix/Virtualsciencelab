@@ -1,0 +1,31 @@
+/** XI-PHY-ACT-B7 — Bernoulli. */
+import { verifier } from '../../../../shared/station/verifyKit.mjs';
+import { useVenturi } from './engine/useVenturi.js';
+import { CFG, airDrawn, shown, velocity } from './engine/venturi.js';
+
+const v = verifier('XI-PHY-ACT-B7');
+const get = () => useVenturi.getState();
+const run = (valve) => { get().setOpening(valve); get().advance(5); get().collect(); get().advance(11); get().record(); };
+get().reset(); get().clearNotebook(); get().advance(5);
+v.check(Math.abs(shown(get()).hw - shown(get()).ht) > 3, 'with the valve closed a trapped bubble leaves the surfaces unequal');
+get().clear(); get().advance(5);
+v.close(shown(get()).hw, shown(get()).ht, 0.5, 'cleared, they stand level');
+get().setOpening(12); get().advance(5);
+v.check(shown(get()).ht < shown(get()).hw - 3, `the throat falls below the wide part when water flows (${(shown(get()).hw - shown(get()).ht).toFixed(1)} mm)`);
+v.close((shown(get()).hw - shown(get()).ht) / 1000, (velocity(12 * get().hidden.valve, 0.35) ** 2 - velocity(12 * get().hidden.valve, CFG.wideCm2) ** 2) / (2 * CFG.g), 0.0012, 'by (v₂² − v₁²)/2g, plus a little friction');
+get().record();
+v.check(get().rows.length === 0 && get().message.key === 'no-flow', 'no record without a measured flow rate');
+for (const q of [10, 16, 22, 28]) run(q);
+const a = get().analysis;
+v.check(a.groups[0].n === 4, 'four flow rates recorded');
+v.close(a.groups[0].rho, CFG.rho, 80, 'density of water from the slope, a little high for friction (the sheet allows 80)');
+v.check(get().rows.at(-1).Q > 25 && get().rows.at(-1).v2 > 0.6, `the water runs faster in the throat (${get().rows.at(-1).v2} m/s against ${get().rows.at(-1).v1})`);
+get().setThroat('t020'); get().clear(); get().setOpening(40); get().advance(5);
+v.check(airDrawn(get()), 'the narrowest throat at full flow draws air in');
+get().collect(); get().advance(11); get().record();
+v.check(get().message.key === 'air', 'and cannot be read');
+get().setThroat('tNone'); get().clear(); run(20);
+v.check(Math.abs(get().rows.at(-1).mm) <= 3, `no constriction, no difference (${get().rows.at(-1).mm} mm)`);
+get().setThroat('t035'); get().clear(); get().setManometer('mercury'); run(20);
+v.check(Math.abs(get().rows.at(-1).mm) <= 3 && /Mercury/.test(get().analysis.flags.join(' ')), 'mercury makes the difference unreadably small');
+v.done();

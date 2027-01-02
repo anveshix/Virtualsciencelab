@@ -14,7 +14,7 @@
     "unit": "Unit V: Surface Chemistry",
     "chapter": "Unit 12: Aldehydes, Ketones and Carboxylic Acids / Amines (preparative organic chemistry)",
     "topic": "Preparative organic chemistry: synthesis, isolation, purification and characterisation of an organic solid",
-    "subtopic": "Aniline is diazotised with sodium nitrite and dilute HCl at ice-cold temperature to give a diazonium salt, which is then coupled with N,N-dimethylaniline (or 2-naphthol) under mildly alkaline conditions to give the azo dye aniline yellow, coloured by its extended, conjugated -N=N- azo chromophore",
+    "subtopic": "Aniline is diazotised with sodium nitrite and dilute HCl at ice-cold temperature, coupled with aniline to diazoaminobenzene, and rearranged by warming with aniline hydrochloride to the azo dye aniline yellow, coloured by its extended, conjugated -N=N- azo chromophore",
     "practical": "Preparation of Aniline yellow or 2-Naphthol Aniline dye",
     "learningObjectives": [
       "Carry out the reaction under the specified conditions",
@@ -39,11 +39,11 @@
     "Determine the melting point of the purified product as a purity check, and calculate the percentage yield"
   ],
   "theory": {
-    "statement": "Aniline is diazotised with sodium nitrite and dilute HCl at ice-cold temperature to give a diazonium salt, which is then coupled with N,N-dimethylaniline (or 2-naphthol) under mildly alkaline conditions to give the azo dye aniline yellow, coloured by its extended, conjugated -N=N- azo chromophore.",
+    "statement": "Aniline is diazotised with sodium nitrite and dilute HCl at ice-cold temperature to give benzenediazonium chloride, which couples with a second portion of aniline to give diazoaminobenzene; warmed to 40-45 °C with aniline hydrochloride this rearranges to aniline yellow (p-aminoazobenzene), coloured by its extended, conjugated -N=N- azo chromophore. Coupling the same salt with 2-naphthol in alkali gives the other dye of this practical.",
     "derivationNote": "Crude yield is always higher than the yield after recrystallisation — the gap between the two is a direct, quantitative measure of the impurity removed in one recrystallisation. The melting point of the purified solid, sharp and close to the literature value, is the check that the removed material really was impurity and not product.",
     "keyEquations": [
       "C6H5NH2 + NaNO2 + 2HCl --0-5°C--> C6H5N2+Cl- + NaCl + 2H2O (diazotisation)",
-      "C6H5N2+ + C6H5N(CH3)2 --coupling--> C6H5-N=N-C6H4-N(CH3)2 + H+ (azo dye; electrophilic substitution releases the ring proton)"
+      "C6H5N2+ + C6H5NH2 --coupling--> C6H5-N=N-NH-C6H5 (diazoaminobenzene) + H+", "C6H5-N=N-NH-C6H5 --C6H5NH2.HCl, 40-45°C--> p-H2N-C6H4-N=N-C6H5 (aniline yellow)"
     ]
   },
   "apparatus": [
@@ -53,7 +53,7 @@
       "why": "Generate the diazonium salt at low temperature"
     },
     {
-      "name": "N,N-dimethylaniline (coupling component)",
+      "name": "Aniline and aniline hydrochloride (coupling component)",
       "spec": "",
       "why": "Couples with the diazonium salt to form the azo linkage"
     },
@@ -221,14 +221,14 @@
   "expectedResult": {
     "quantity": "Melting point of the purified product",
     "symbol": "",
-    "value": 128.0,
+    "value": 126.0,
     "tolerance": 2,
     "unit": "°C",
-    "statement": "The crude product is obtained in good yield; recrystallisation lowers the yield but sharpens the melting point towards the literature value of about 128.0 °C, confirming the gain in purity.",
+    "statement": "The crude product is obtained in good yield; recrystallisation lowers the yield but sharpens the melting point towards the literature value of about 126 °C, confirming the gain in purity.",
     "key": "meltingPoint"
   },
   "safety": [
-    "Aniline and N,N-dimethylaniline are toxic, absorbed through skin — wear gloves.",
+    "Aniline is toxic and absorbed through the skin, and azo dyes may be harmful: wear gloves.",
     "Sodium nitrite plus acid can release toxic nitrogen oxide fumes — work in a ventilated area.",
     "Keep the diazonium intermediate cold and never let it dry out uncontrolled — it can be shock-sensitive when dry."
   ],
@@ -284,9 +284,9 @@
         "id": "post1",
         "type": "numeric",
         "question": "State the melting point of the purified product (°C).",
-        "answer": 128.0,
+        "answer": 126.0,
         "tolerance": 3,
-        "feedback": "About 128.0 °C for the pure compound."
+        "feedback": "About 126 °C for the pure compound."
       }
     ],
     "weights": {

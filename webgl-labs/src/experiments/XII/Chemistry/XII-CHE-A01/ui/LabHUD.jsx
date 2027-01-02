@@ -34,7 +34,7 @@ const TONE = {
   'lyophilic-resisting': 'text-violet-200 border-violet-300/40 bg-violet-300/10',
 };
 
-const GLASS = 'rounded-2xl border border-white/10 bg-white/[0.06] backdrop-blur-xl shadow-2xl shadow-black/40';
+const GLASS = 'rounded-2xl border border-white/10 bg-slate-950/80 backdrop-blur-xl shadow-2xl shadow-black/40';
 
 const sig = (x, n = 3) => (Number.isFinite(x) ? Number(x.toPrecision(n)).toLocaleString() : '—');
 
@@ -92,7 +92,7 @@ function Controls() {
   const step = max / 500;
 
   return (
-    <div className={`${GLASS} w-full max-w-[22rem] shrink-0 p-4`}>
+    <div className={`${GLASS} w-full max-w-[22rem] shrink-0 xl:max-w-[21rem] 2xl:max-w-[22rem] p-4`}>
       <div className="mb-3 flex items-baseline justify-between">
         <h2 className="text-sm font-semibold tracking-tight text-slate-100">Bench</h2>
         <span className="text-[10px] uppercase tracking-widest text-slate-500">Surface chemistry</span>
@@ -215,7 +215,7 @@ function Instruments() {
   const tone = TONE[status.key] ?? TONE.stable;
 
   return (
-    <div className={`${GLASS} w-full max-w-[22rem] shrink-0 p-4`}>
+    <div className={`${GLASS} w-full max-w-[22rem] shrink-0 xl:max-w-[21rem] 2xl:max-w-[22rem] p-4`}>
       {/* Replaced outright rather than wrapped in <AnimatePresence mode="wait">.
           An exit animation keeps the OLD card mounted until it finishes, and
           framer-motion drives that off requestAnimationFrame — which on a slow
@@ -393,11 +393,11 @@ export function LabHUD() {
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-4 overflow-y-auto p-4 md:p-6">
       <div className="flex flex-col items-start gap-4 xl:flex-row xl:justify-between">
         <div className="pointer-events-auto"><Controls /></div>
-        <header className="pointer-events-none hidden select-none text-right lg:block">
-          <h1 className="text-lg font-semibold tracking-tight text-slate-100">
+        <header className="pointer-events-none hidden select-none text-right xl:block">
+          <h1 className="line-clamp-2 text-base font-semibold leading-tight tracking-tight text-slate-100">
             Coagulation of colloids &amp; the Tyndall effect
           </h1>
-          <p className="text-[11px] text-slate-400">
+          <p className="line-clamp-1 text-[11px] text-slate-400">
             CBSE Class XII · Surface Chemistry · every number solved live, nothing scripted
           </p>
         </header>

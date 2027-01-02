@@ -28,6 +28,7 @@
  *   node tools/audit-student-journey.mjs --json out.json
  */
 import { chromium } from 'playwright';
+import { findChrome } from './lib/chrome.mjs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
@@ -55,6 +56,7 @@ const server = spawn(process.execPath, [join(root, 'tools/serve.mjs')], {
   env: { ...process.env, PORT: String(PORT) },
   stdio: 'ignore',
 });
+server.unref();
 const stopServer = () => { try { server.kill('SIGTERM'); } catch { /* already gone */ } };
 process.on('exit', stopServer);
 for (let i = 0; i < 60; i += 1) {
@@ -63,7 +65,7 @@ for (let i = 0; i < 60; i += 1) {
 if (shotDir) await mkdir(shotDir, { recursive: true });
 
 const browser = await chromium.launch({
-  executablePath: process.env.VLAB_CHROME || '/opt/pw-browsers/chromium-1194/chrome-linux/chrome',
+  executablePath: findChrome(),
   /*
    * Every lane's page must keep animating.
    *

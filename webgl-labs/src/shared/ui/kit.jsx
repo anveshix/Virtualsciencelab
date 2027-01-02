@@ -11,10 +11,11 @@
  * those, never by scraping text: a label like "Recovery" also appears in a
  * status sentence and a table header, and a regex takes whichever comes first.
  */
+import { pickOption } from './pickOption.js';
 import { memo, useMemo } from 'react';
 import { motion } from 'framer-motion';
 
-export const GLASS = 'rounded-2xl border border-white/10 bg-white/[0.06] backdrop-blur-xl shadow-2xl shadow-black/40';
+export const GLASS = 'rounded-2xl border border-white/10 bg-slate-950/80 backdrop-blur-xl shadow-2xl shadow-black/40';
 
 /* Numbers: NaN and null show an em dash, because "NaN" on a student's screen is
    the interface announcing that it does not know what it is doing. */
@@ -51,7 +52,7 @@ export function Segmented({ options, value, onChange, disabled }) {
           aria-pressed={value === o.value}
           onClick={() => !disabled && onChange(o.value)}
           style={o.swatch ? { backgroundColor: o.swatch, color: o.swatchText ?? '#0b1220' } : undefined}
-          className={`min-w-[2.5rem] flex-1 rounded-lg px-2 py-1.5 text-xs transition ${
+          className={`min-w-min flex-1 rounded-lg px-2 py-1.5 text-xs transition ${
             o.swatch
               ? `font-semibold ${value === o.value ? 'ring-2 ring-white' : 'opacity-90 hover:opacity-100'}`
               : value === o.value ? 'bg-sky-400/20 text-sky-100' : 'text-slate-400 hover:bg-white/5'}`}
@@ -76,7 +77,7 @@ function groupOptions(options) {
 export function Select({ options, value, onChange, disabled }) {
   return (
     <select
-      data-kind="select" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}
+      data-kind="select" value={value} disabled={disabled} onChange={(e) => onChange(pickOption(options, e.target.value))}
       className={`w-full appearance-none rounded-xl border border-white/10 bg-slate-900/70 px-3 py-2 text-sm text-slate-100
                   outline-none transition focus:border-sky-400/60 focus:ring-2 focus:ring-sky-400/20 ${disabled ? 'opacity-40' : ''}`}
     >

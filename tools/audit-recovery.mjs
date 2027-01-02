@@ -17,9 +17,10 @@
  * Run against `npm start`:  node tools/audit-recovery.mjs
  */
 import { chromium } from 'playwright';
+import { findChrome } from './lib/chrome.mjs';
 
 const BASE = process.env.VLAB_URL || 'http://localhost:8080';
-const EXE = process.env.VLAB_CHROME || '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+const EXE = findChrome();
 
 const failures = [];
 const check = (name, ok) => {

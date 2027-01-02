@@ -82,23 +82,71 @@ export async function startApp({ port = 4173, rebuild = false } = {}) {
     if (b.status !== 0) throw new Error(`vite build failed\n${(b.stderr || b.stdout).slice(-1500)}`);
     console.log('done');
   }
-  const server = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort'], {
-    cwd: ROOT, stdio: 'ignore', detached: false,
+  const url = `http://localhost:${port}`;
+  const answers = () => fetch(url).then(() => true, () => false);
+  if (await answers()) throw new Error(`something is already serving ${url} — stop it first: a probe owns its server`);
+  /* Node runs vite directly. Behind npx and a shell, kill() reaches only the
+     wrapper: the server lives on, and the next probe quietly tests through it. */
+  const server = spawn(process.execPath, [join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(port), '--strictPort'], {
+    cwd: ROOT, stdio: 'ignore',
   });
+  server.unref();
+  const stop = () => { try { server.kill('SIGKILL'); } catch { /* already gone */ } };
+  process.on('exit', stop);
   let exited = false;
   server.on('exit', () => { exited = true; });
-  const url = `http://localhost:${port}`;
   for (let i = 0; i < 60; i += 1) {
     if (exited) throw new Error(`vite preview exited early — is port ${port} already in use?`);
-    try { if ((await fetch(url)).ok) break; } catch { /* not up yet */ }
+    if (await answers()) break;
     await new Promise((r) => setTimeout(r, 500));
   }
-  return { url, stop: () => { try { server.kill('SIGKILL'); } catch { /* already gone */ } } };
+  return { url, stop, answers };
+}
+
+/**
+ * A liquid bath must not hide what stands in it. Reopen the bench with ?probe=1, raise the thermometer's thread
+ * through the store and count the pixels that change: through an opaque liquid, none do. The legacy Thiele-tube
+ * probes call this.
+ */
+export async function threadShowsThroughBath(page, base, code) {
+  await page.goto(`${base}/?probe=1#/${code}`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('canvas', { timeout: 20000 });
+  await page.waitForTimeout(2500);
+  await page.getByRole('button', { name: '×1', exact: true }).click();
+  const changed = () => page.evaluate(() => new Promise((res) => requestAnimationFrame(() => {
+    const cv = document.querySelector('canvas'); const gl = cv.getContext('webgl2') || cv.getContext('webgl');
+    const now = new Uint8Array(cv.width * cv.height * 4); gl.readPixels(0, 0, cv.width, cv.height, gl.RGBA, gl.UNSIGNED_BYTE, now);
+    const was = window.__frame; window.__frame = now; let n = 0;
+    if (was) for (let i = 0; i < now.length; i += 4) if (Math.abs(now[i] - was[i]) + Math.abs(now[i + 1] - was[i + 1]) + Math.abs(now[i + 2] - was[i + 2]) > 30) n += 1;
+    res(n);
+  })));
+  await changed();
+  const still = await changed();
+  await page.evaluate((c) => window.__labs[c].setState({ readingC: 220 }), code);
+  return { still, risen: await changed() };
+}
+
+/** How much of the oil column itself reads amber: sampled where the bath is drawn (tagged `probe: 'bath'`), wherever the framing puts it. */
+export async function bathAmber(page, base, code) {
+  await page.goto(`${base}/?probe=1#/${code}`, { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => window.__view?.().frames > 21, null, { timeout: 60000 });
+  return page.evaluate(() => new Promise((res) => requestAnimationFrame(() => {
+    const box = window.__where('bath');
+    const cv = document.querySelector('canvas'); const gl = cv.getContext('webgl2') || cv.getContext('webgl');
+    const px = (v, size) => Math.max(0, Math.min(size, Math.round(((v + 1) / 2) * size)));       // GL rows count up, like NDC
+    const x = px(box.l, cv.width); const y = px(box.b, cv.height);
+    const w = Math.max(1, px(box.r, cv.width) - x); const h = Math.max(1, px(box.t, cv.height) - y);
+    const buf = new Uint8Array(w * h * 4); gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    let amber = 0; let r = 0; let b = 0;
+    for (let i = 0; i < buf.length; i += 4) { r += buf[i]; b += buf[i + 2]; if (buf[i] > buf[i + 2] * 1.12 && buf[i + 1] > buf[i + 2] * 1.05) amber += 1; }
+    res({ share: amber / (w * h), r: r / (w * h), b: b / (w * h), w, h });
+  })));
 }
 
 /* ── The kit a lab's probe receives ───────────────────────────────────────── */
 
-export async function openLab({ url, code, browser, width = 420, height = 460 }) {
+/** The default is a phone, where the bench takes the top 46 % of the screen. */
+export async function openLab({ url, code, browser, width = 420, height = 900 }) {
   const page = await browser.newPage({ viewport: { width, height } });
   page.setDefaultTimeout(40000);
   const noise = [];
@@ -123,6 +171,22 @@ export class Kit {
   }
 
   get failed() { return this.results.filter((r) => !r.ok); }
+
+  /** The mean colour of the foot of a part tagged `userData={{ probe: name }}`, as drawn: the bottom `band` of its box, middle 60 %. */
+  pixels(name, band = 0.08) {
+    return this.page.evaluate(([n, k]) => new Promise((res) => requestAnimationFrame(() => {
+      const box = window.__where(n);
+      const cv = document.querySelector('canvas'); const gl = cv.getContext('webgl2') || cv.getContext('webgl');
+      const px = (v, size) => Math.max(0, Math.min(size, Math.round(((v + 1) / 2) * size)));
+      const inset = (box.r - box.l) * 0.2;
+      const x = px(box.l + inset, cv.width); const y = px(box.b, cv.height);
+      const w = Math.max(1, px(box.r - inset, cv.width) - x); const h = Math.max(1, px(box.b + (box.t - box.b) * k, cv.height) - y);
+      const buf = new Uint8Array(w * h * 4); gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      const sum = [0, 0, 0];
+      for (let i = 0; i < buf.length; i += 4) for (let c = 0; c < 3; c += 1) sum[c] += buf[i + c];
+      res(sum.map((v) => Math.round(v / (w * h))));
+    })), [name, band]);
+  }
 
   /* ── Reading the screen ─────────────────────────────────────────────────── */
 
@@ -332,7 +396,7 @@ export class Kit {
 
       const instruments = () => [...document.querySelectorAll('[data-probe]')]
         .filter((e) => e.getAttribute('data-probe') !== 'table')
-        .map((e) => `${e.getAttribute('data-probe')}=${e.textContent}`).join('|');
+        .map((e) => `${e.getAttribute('data-probe')}=${e.textContent}${e.getAttribute('data-hex') ?? ''}`).join('|');
 
       const picture = () => new Promise((resolve) => requestAnimationFrame(() => {
         const cv = document.querySelector('canvas');
@@ -342,13 +406,14 @@ export class Kit {
         gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
         const out = [];
         for (let gy = 0; gy < 8; gy += 1) for (let gx = 0; gx < 8; gx += 1) {
-          let s = 0; let c = 0;
+          const s = [0, 0, 0]; let c = 0;
           for (let y = Math.floor((gy * H) / 8); y < Math.floor(((gy + 1) * H) / 8); y += 3) {
             for (let x = Math.floor((gx * W) / 8); x < Math.floor(((gx + 1) * W) / 8); x += 3) {
-              const i = (y * W + x) * 4; s += buf[i] + buf[i + 1] + buf[i + 2]; c += 1;
+              const i = (y * W + x) * 4; s[0] += buf[i]; s[1] += buf[i + 1]; s[2] += buf[i + 2]; c += 1;
             }
           }
-          out.push(s / c / 3);
+          /* Channel by channel: amber turning to blue can keep the same brightness. */
+          out.push(s[0] / c, s[1] / c, s[2] / c);
         }
         resolve(out);
       }));

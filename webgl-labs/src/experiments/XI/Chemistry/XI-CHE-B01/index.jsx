@@ -6,6 +6,10 @@ import { Canvas } from '@react-three/fiber';
 import { OrbitControls, PerspectiveCamera } from '@react-three/drei';
 import { ACESFilmicToneMapping, SRGBColorSpace } from 'three';
 import { exposeForProbe } from '../../../../shared/probe.js';
+import { BenchStage } from '../../../../shared/ui/BenchStage.jsx';
+import { FitView } from '../../../../shared/three/FitView.jsx';
+import { Realism } from '../../../../shared/three/Realism.jsx';
+import { Backdrop } from '../../../../shared/three/Backdrop.jsx';
 import { useMeltingPointEngine } from './engine/useMeltingPointEngine.js';
 import { ThieleTubeSimulation } from './three/ThieleTubeSimulation.jsx';
 import { MeltingPointHUD } from './ui/MeltingPointHUD.jsx';
@@ -15,9 +19,11 @@ exposeForProbe('XI-CHE-B01', useMeltingPointEngine);
 
 export default function MeltingPointLab() {
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-[#070b14]">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(251,191,36,0.08),transparent_62%)]" />
-
+    <BenchStage
+      title="Melting point of an organic compound"
+      glow="radial-gradient(circle at 50% 30%,rgba(251,191,36,0.08),transparent 62%)"
+      hud={<MeltingPointHUD />}
+      view={(
       <Canvas
         shadows
         dpr={[1, 2]}
@@ -26,25 +32,22 @@ export default function MeltingPointLab() {
           gl.toneMapping = ACESFilmicToneMapping;
           gl.toneMappingExposure = 1.05;
           gl.outputColorSpace = SRGBColorSpace;
-          /* Four transmissive surfaces stand between the camera and the sample.
-             Three renders a backdrop pass for them; half resolution is invisible
-             through 1.4 mm of borosilicate and costs a quarter of the fragments. */
-          if ('transmissionResolutionScale' in gl) gl.transmissionResolutionScale = 0.5;
         }}
       >
-        <color attach="background" args={['#070b14']} />
+        <Backdrop base="#070b14" />
         <fog attach="fog" args={['#070b14', 5, 16]} />
-        <PerspectiveCamera makeDefault position={[0.35, 0.2, 3.3]} fov={36} near={0.05} far={50} />
+        <PerspectiveCamera makeDefault position={[0.21, 0.2, 3.3]} fov={36} near={0.05} far={50} />
         <OrbitControls
           makeDefault enablePan
           minDistance={0.5} maxDistance={7}
           minPolarAngle={0.25} maxPolarAngle={Math.PI / 1.95}
-          target={[0, -0.18, 0]} enableDamping dampingFactor={0.08}
+          target={[-0.14, -0.18, 0]} enableDamping dampingFactor={0.08}
         />
         <ThieleTubeSimulation />
+        <FitView />
+        <Realism />
       </Canvas>
-
-      <MeltingPointHUD />
-    </div>
+      )}
+    />
   );
 }

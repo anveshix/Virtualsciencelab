@@ -18,13 +18,14 @@
  *     student who drives the bath at 12 °C/min to 220 °C can see what they have
  *     done to it.
  *
- * Opaque, deliberately: the tube around it is a transmissive material, and
- * three builds the refraction backdrop for those from the opaque pass only. A
- * transparent bath would be missing from it and the tube would render empty.
+ * Seen through, on the opaque list: see seeThrough.js. The tube around it refracts
+ * only what is on that list, and an oil that wrote depth would hide the thermometer
+ * and the sample, which are the whole experiment.
  */
 import * as THREE from 'three';
 import { shaderMaterial } from '@react-three/drei';
 import { extend } from '@react-three/fiber';
+import { SEE_THROUGH } from './seeThrough.js';
 
 const vertexShader = /* glsl */ `
   varying vec3 vLocal;
@@ -101,7 +102,10 @@ const fragmentShader = /* glsl */ `
     float fres = pow(1.0 - abs(dot(n, -vViewDir)), 4.0);
     colour += vec3(0.62, 0.66, 0.72) * fres * 0.25;
 
-    gl_FragColor = vec4(colour, 1.0);
+    /* A clear straw liquid is mostly seen through; past the smoke point it darkens
+       until the capillary is hard to make out. */
+    float alpha = clamp(0.22 + 0.62 * uSmoke + streak * 0.18 + fres * 0.30, 0.0, 0.92);
+    gl_FragColor = vec4(colour, alpha);
 
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -121,9 +125,7 @@ export const BathShaderMaterial = shaderMaterial(
   vertexShader,
   fragmentShader,
   (m) => {
-    /* See the header: opaque, so the glass around it has something to refract. */
-    m.transparent = false;
-    m.depthWrite = true;
+    Object.assign(m, SEE_THROUGH);
     m.side = THREE.FrontSide;
   },
 );

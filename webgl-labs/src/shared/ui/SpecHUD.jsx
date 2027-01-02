@@ -315,8 +315,9 @@ export function SpecHUD({ spec }) {
         </div>
 
         <header className="pointer-events-none hidden select-none text-right xl:block">
-          <h1 className="text-lg font-semibold tracking-tight text-slate-100">{spec.title}</h1>
-          <p className="text-[11px] text-slate-400">{spec.subtitle}</p>
+          {/* Two lines and one: taller than this and the title lies over the top of a tall apparatus. */}
+          <h1 className="line-clamp-2 text-base font-semibold leading-tight tracking-tight text-slate-100">{spec.title}</h1>
+          <p className="line-clamp-1 text-[11px] text-slate-400">{spec.subtitle}</p>
         </header>
 
         <div className="pointer-events-auto w-full max-w-[23rem]">

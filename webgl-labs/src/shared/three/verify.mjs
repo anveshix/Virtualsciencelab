@@ -17,6 +17,8 @@ for (const [label, box] of Object.entries({ wide: { l: -0.6, r: 0.6, b: -0.5, t:
   const v = fitView(box, wide);
   check(inside(box, wide, v), `${label}: brought clear of the panels (zoom ${v.zoom.toFixed(2)}, dx ${v.dx.toFixed(2)})`);
 }
+const low = { l: -0.2, r: 0.2, b: -1.15, t: 0.7 };
+check(low.b * fitView(low, wide).zoom + fitView(low, wide).dy >= -1.031, 'nothing is left below the bottom edge at desktop size (a flask under a burette)');
 const huge = { l: -2, r: 2, b: -0.5, t: 0.5 };
 const h = fitView(huge, wide);
 check(h.zoom === ZOOM_FLOOR && Math.abs(h.dx) < 1e-9, 'a bench too wide to fit stops at the floor, centred');

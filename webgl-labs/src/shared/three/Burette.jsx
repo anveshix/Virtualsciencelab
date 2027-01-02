@@ -9,7 +9,7 @@
  * The scale runs 0 at the top to 50 at the bottom, as a burette's does, so the
  * liquid's surface sits at the mark equal to the reading.
  */
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { Vessel } from './Vessel.jsx';
 import { buretteProfile } from './profiles.js';
@@ -22,29 +22,54 @@ const PROFILE = buretteProfile({ r: BURETTE_R, h: BURETTE_H });
 /** Height of the liquid surface inside the profile, for a reading in mL (0 top … 50 bottom). */
 export const buretteLevel = (readingMl) => BURETTE_H * (1 - Math.min(50, Math.max(0, readingMl)) / 50);
 
-export function Burette({ liquidRef, handleRef, ...group }) {
-  const marks = useRef();
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-  useLayoutEffect(() => {
-    for (let mL = 0; mL <= 50; mL += 1) {
-      const major = mL % 10 === 0; const half = mL % 5 === 0;
-      dummy.position.set(0, BURETTE_BASE + BURETTE_H * (1 - mL / 50), BURETTE_R * 1.02);
-      dummy.scale.set(major ? 1.0 : half ? 0.7 : 0.4, 1, 1);
-      dummy.updateMatrix();
-      marks.current.setMatrixAt(mL, dummy.matrix);
+/* The scale as printed on the glass: a line every 0.1 mL and a number every mL, 0 at the top. */
+const PAD = 0.04;                                    // room above 0 and below 50 for the end numbers
+const SPAN = BURETTE_H + 2 * PAD;
+const SCALE_R = BURETTE_R + 0.0135;                  // just outside the glass wall
+const ARC = Math.PI * 1.2;
+const PX = 1520;                                     // canvas pixels per scene unit: the strip stays under 4096 px tall
+
+/** Dark ink with a pale edge, so the scale reads against a clear solution and against permanganate alike. */
+function paintScale() {
+  const c = document.createElement('canvas');
+  c.width = Math.round(ARC * SCALE_R * PX); c.height = Math.round(SPAN * PX);
+  const g = c.getContext('2d'); const w = c.width;
+  const y = (mL) => (PAD + (BURETTE_H * mL) / 50) * PX;
+  const ink = '#0b1220'; const edge = 'rgba(255,255,255,0.9)';
+  g.lineCap = 'round';
+  for (let k = 0; k <= 500; k += 1) {
+    const end = w * (k % 10 === 0 ? 0.55 : k % 5 === 0 ? 0.47 : 0.39);
+    for (const [colour, width] of [[edge, k % 10 === 0 ? 9 : 6], [ink, k % 10 === 0 ? 5 : 2.5]]) {
+      g.strokeStyle = colour; g.lineWidth = width;
+      g.beginPath(); g.moveTo(w * 0.24, y(k / 10)); g.lineTo(end, y(k / 10)); g.stroke();
     }
-    marks.current.instanceMatrix.needsUpdate = true;
-  }, [dummy]);
+  }
+  g.textBaseline = 'middle'; g.lineJoin = 'round';
+  for (let mL = 0; mL <= 50; mL += 1) {
+    g.font = `bold ${mL % 5 === 0 ? 62 : 46}px sans-serif`;
+    g.strokeStyle = edge; g.lineWidth = 10; g.strokeText(String(mL), w * 0.58, y(mL));
+    g.fillStyle = ink; g.fillText(String(mL), w * 0.58, y(mL));
+  }
+  return c;
+}
+
+export function Burette({ liquidRef, handleRef, ...group }) {
+  const scale = useMemo(() => {
+    const t = new THREE.CanvasTexture(paintScale());
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    return t;
+  }, []);
+  useEffect(() => () => scale.dispose(), [scale]);
 
   return (
     <group {...group}>
       <group position={[0, BURETTE_BASE, 0]}><Vessel profile={PROFILE} liquidRef={liquidRef} rim={false} /></group>
 
-      {/* Graduations: a dark tick every mL, longer every 5 and 10. */}
-      <instancedMesh ref={marks} args={[null, null, 51]}>
-        <boxGeometry args={[0.07, 0.004, 0.002]} />
-        <meshBasicMaterial color="#1b2536" />
-      </instancedMesh>
+      {/* Graduations, printed round the front of the tube. */}
+      <mesh position={[0, BURETTE_BASE - PAD + SPAN / 2, 0]} renderOrder={3}>
+        <cylinderGeometry args={[SCALE_R, SCALE_R, SPAN, 48, 1, true, -ARC / 2, ARC]} />
+        <meshBasicMaterial map={scale} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
 
       {/* Stopcock: a barrel through the tube, and a handle that turns with it. */}
       <mesh position={[0, 0.1, 0]} rotation-z={Math.PI / 2}>

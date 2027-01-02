@@ -9,12 +9,12 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Studio } from '../three/Studio.jsx';
 import { Vessel } from '../three/Vessel.jsx';
-import { Burette, buretteLevel } from '../three/Burette.jsx';
+import { Burette, BURETTE_H, buretteLevel } from '../three/Burette.jsx';
 import { Thermometer } from '../three/Thermometer.jsx';
 import { setLiquid } from '../three/LiquidMaterial.jsx';
 import { conicalFlaskProfile, heightAtVolume } from '../three/profiles.js';
 import { sceneAbsorption } from '../chem/spectra.js';
-import { FLASK_PATH_CM } from './permanganate.js';
+import { FLASK_PATH_CM, RIM_ML } from './permanganate.js';
 
 const FLASK = conicalFlaskProfile();
 const TIP_Y = 1.12;                      // the burette's tip, just above the flask's neck
@@ -33,7 +33,7 @@ export function PermanganateScene({ useStore }) {
     const t = state.clock.elapsedTime;
     const reading = s.r0 + s.delivered;
 
-    setLiquid(burette.current, { time: t, absorb: clear, topY: buretteLevel(reading) });
+    setLiquid(burette.current, { time: t, absorb: clear, topY: buretteLevel(reading), meniscus: (RIM_ML * BURETTE_H) / 50 });   // the rim stands this far above the level
     const topY = heightAtVolume(FLASK, Math.min(s.world.V, 240));
     setLiquid(flask.current, { time: t, absorb: sceneAbsorption(s.world.colour.linear, FLASK_PATH_CM), topY });
 

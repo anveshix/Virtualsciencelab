@@ -37,11 +37,15 @@ try {
       const v = await page.evaluate(() => window.__view());
       const over = Math.max(v.free.l - v.content.l, v.content.r - v.free.r, v.content.t - v.free.t, 0);
       note = `zoom ${v.zoom.toFixed(2)}, over by ${over.toFixed(2)}`;
+      /* Nothing hides the bottom edge, but what runs off it is just as unseen. */
+      if (-1 - v.content.b > TOLERANCE) bad.push(`at 1280 px the apparatus runs off the bottom (y ${v.content.b.toFixed(2)}; the view ends at -1)`);
       if (over > TOLERANCE) {
         bad.push(`at 1280 px the apparatus reaches under the panels (x ${v.content.l.toFixed(2)}…${v.content.r.toFixed(2)}, top ${v.content.t.toFixed(2)}; clear is ±${v.free.r.toFixed(2)}, top ${v.free.t.toFixed(2)})`);
         for (const m of await page.evaluate(() => window.__widest())) bad.push(`  x ${m.l.toFixed(2)}…${m.r.toFixed(2)}, top ${m.t.toFixed(2)}  ${m.what}`);
       }
       if (!(await onCanvas(page))) bad.push('at 1280 px something covers the middle of the bench');
+      const titleEnds = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('header')].filter((h) => h.offsetParent).map((h) => h.getBoundingClientRect().bottom)));
+      if (titleEnds > ((1 - v.free.t) / 2) * 800 + 2) bad.push(`at 1280 px the title reaches ${Math.round(titleEnds)} px down, over the top of the apparatus`);
       const spilled = await page.evaluate(() => [...document.querySelectorAll('.bench-hud button')].filter((b) => b.clientWidth && b.scrollWidth > b.clientWidth + 2).map((b) => b.textContent.trim()));
       if (spilled.length) bad.push(`labels wider than their buttons: ${spilled.slice(0, 4).join(', ')}`);
 

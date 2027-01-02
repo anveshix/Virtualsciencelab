@@ -36,7 +36,7 @@ export function TitrationScene({ useStore }) {
     const reading = s.r0 + s.delivered;
     const V = Math.min(s.analyteMl + s.deliveredBefore + s.delivered, 240);
 
-    setLiquid(burette.current, { time: t, absorb: clear, topY: buretteLevel(reading) });
+    setLiquid(burette.current, { time: t, absorb: clear, topY: buretteLevel(reading), meniscus: 0.012 });   // the walls climb above the bottom, which is the reading
     const topY = heightAtVolume(FLASK, V);
     setLiquid(flask.current, { time: t, absorb: sceneAbsorption(s.world.colour.linear, FLASK_PATH_CM), topY });
 

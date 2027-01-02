@@ -4,12 +4,14 @@
  */
 import { useTitrationEngine } from './engine/useTitrationEngine.js';
 import {
-  INDICATOR_LIST, CHART, NAOH_M, statusOf, meterReading, shownReading, totalAdded, remaining, started, flaskVolume, agitationOf,
+  INDICATOR_LIST, CHART, NAOH_M, statusOf, meterReading, shownReading, buretteReading, totalAdded, remaining, started, flaskVolume, agitationOf,
 } from './engine/titrate.js';
 import { TitrationBench } from './three/TitrationBench.jsx';
+import { ClearBuretteLens } from '../../../../shared/ui/BuretteGlass.jsx';
 
 const lum = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
 const isMeter = (s) => s.meter === 'in';
+const BuretteLens = (props) => <ClearBuretteLens {...props} level={buretteReading} />;
 const isUniversalColour = (s) => s.meter !== 'in' && s.indicator === 'universal' && s.drops > 0;
 const locked = (s) => started(s);
 const chartOptions = CHART.map((p) => ({ value: String(p.pH), label: String(p.pH), swatch: p.hex, swatchText: lum(p.srgb) > 0.6 ? '#0b1220' : '#ffffff' }));
@@ -98,6 +100,7 @@ export const spec = {
   ],
 
   instruments: [
+    { id: 'burette-window', type: 'custom', Component: BuretteLens },
     {
       id: 'burette', type: 'hero', label: 'Burette reading', unit: 'mL',
       value: (s) => shownReading(s).toFixed(2),

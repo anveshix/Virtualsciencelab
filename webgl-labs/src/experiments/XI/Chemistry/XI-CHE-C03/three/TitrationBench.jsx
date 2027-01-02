@@ -39,7 +39,7 @@ export function TitrationBench() {
     const t = state.clock.elapsedTime;
 
     /* The burette column, at the mark the reading says. */
-    setLiquid(burette.current, { time: t, absorb: clear, topY: buretteLevel(buretteReading(s)) });
+    setLiquid(burette.current, { time: t, absorb: clear, topY: buretteLevel(buretteReading(s)), meniscus: 0.012 });
 
     /* The flask. */
     const V = Math.min(flaskVolume(s), 240);

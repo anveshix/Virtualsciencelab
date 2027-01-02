@@ -12,8 +12,8 @@ export const SIDE_BY_SIDE = 1280;
 export function freeRegion(width, height, { panel = 392, top = 96 } = {}) {
   /* Stacked, nothing floats over the bench, but a tall one (a burette, a metre scale) still has to be stepped back to show whole. */
   if (width < SIDE_BY_SIDE) return { l: -1, r: 1, b: -1, t: 1 };
-  /* Table legs may run off the bottom edge; nothing is gained by shrinking a bench to show them. */
-  return { l: -(1 - (2 * panel) / width), r: 1 - (2 * panel) / width, b: -1.15, t: 1 - (2 * top) / height };
+  /* Nothing floats over the bottom edge, but what runs off it is as unseen as what is under a panel. (Table legs are scenery and are not counted.) */
+  return { l: -(1 - (2 * panel) / width), r: 1 - (2 * panel) / width, b: -1, t: 1 - (2 * top) / height };
 }
 
 function slide(lo, hi, a, b) {

@@ -4,9 +4,12 @@
  * control's value and label even while the control is hidden.
  */
 import { CHART, INDICATOR_LABELS } from './createTitration.js';
+import { ClearBuretteLens } from '../ui/BuretteGlass.jsx';
 
 const lum = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
 const mL = (v) => `${v.toFixed(2)} mL`;
+
+const BuretteLens = (props) => <ClearBuretteLens {...props} level={(s) => s.r0 + s.delivered} />;
 
 export function makeTitrationSpec(cfg, useStore, eng, Scene) {
   const { totalAdded, remaining, started, shownReading, flaskVolume, agitationOf, meterReading, statusOf } = eng;
@@ -104,6 +107,7 @@ export function makeTitrationSpec(cfg, useStore, eng, Scene) {
     ],
 
     instruments: [
+      { id: 'burette-window', type: 'custom', Component: BuretteLens },
       {
         id: 'burette', type: 'hero', label: 'Burette reading', unit: 'mL',
         value: (s) => shownReading(s).toFixed(2),

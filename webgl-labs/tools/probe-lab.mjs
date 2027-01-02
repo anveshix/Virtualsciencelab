@@ -83,6 +83,8 @@ try {
 }
 
 console.log('\n' + summary.map((s) => `  ${s.failed ? 'FAIL' : ' ok '}  ${s.code.padEnd(14)} ${s.seconds}s`).join('\n'));
-const bad = summary.filter((s) => s.failed).length;
+let bad = summary.filter((s) => s.failed).length;
+await new Promise((r) => setTimeout(r, 300));
+if (await app.answers()) { bad += 1; console.log(`  FAIL  the preview server survived stop() and is still serving ${app.url}`); }
 console.log(bad ? `\n${bad} bench(es) failed.` : `\nRENDER VERIFIED — ${summary.length} bench(es).`);
 process.exit(bad ? 1 : 0);

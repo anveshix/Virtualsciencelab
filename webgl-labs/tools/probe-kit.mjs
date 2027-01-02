@@ -82,18 +82,25 @@ export async function startApp({ port = 4173, rebuild = false } = {}) {
     if (b.status !== 0) throw new Error(`vite build failed\n${(b.stderr || b.stdout).slice(-1500)}`);
     console.log('done');
   }
-  const server = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort'], {
-    cwd: ROOT, stdio: 'ignore', detached: false,
+  const url = `http://localhost:${port}`;
+  const answers = () => fetch(url).then(() => true, () => false);
+  if (await answers()) throw new Error(`something is already serving ${url} — stop it first: a probe owns its server`);
+  /* Node runs vite directly. Behind npx and a shell, kill() reaches only the
+     wrapper: the server lives on, and the next probe quietly tests through it. */
+  const server = spawn(process.execPath, [join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(port), '--strictPort'], {
+    cwd: ROOT, stdio: 'ignore',
   });
+  server.unref();
+  const stop = () => { try { server.kill('SIGKILL'); } catch { /* already gone */ } };
+  process.on('exit', stop);
   let exited = false;
   server.on('exit', () => { exited = true; });
-  const url = `http://localhost:${port}`;
   for (let i = 0; i < 60; i += 1) {
     if (exited) throw new Error(`vite preview exited early — is port ${port} already in use?`);
-    try { if ((await fetch(url)).ok) break; } catch { /* not up yet */ }
+    if (await answers()) break;
     await new Promise((r) => setTimeout(r, 500));
   }
-  return { url, stop: () => { try { server.kill('SIGKILL'); } catch { /* already gone */ } } };
+  return { url, stop, answers };
 }
 
 /* ── The kit a lab's probe receives ───────────────────────────────────────── */
